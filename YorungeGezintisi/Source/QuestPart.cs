@@ -95,7 +95,7 @@ namespace YorungeGezintisi
             if (orbit == null) return false;
             PlanetTile tile;
             if (!TileFinder.TryFindNewSiteTile(out tile, 1, 10, canBeSpace: true, layer: orbit)
-                && !TileFinder.TryFindTileWithDistance(orbit.GetClosestTile(HomeMap.Tile), 1, 10, out tile,
+                && !TileFinder.TryFindTileWithDistance(orbit.GetClosestTile_NewTemp(HomeMap.Tile), 1, 10, out tile,
                     t => !Find.WorldObjects.AnyWorldObjectAt(t)))
                 return false;
 

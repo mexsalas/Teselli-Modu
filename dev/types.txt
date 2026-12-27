@@ -1,1 +1,0 @@
-^(RimWorld|Verse)\.(ShipJobDef|GenStepDef|ThoughtDef|ThoughtStage)$
