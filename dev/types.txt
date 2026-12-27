@@ -1,3 +1,1 @@
-^RimWorld\.(BiomeDef|Faction|ShipJob_Unload|WorldObjectDef|LordJob_ExitOnShuttle)$
-^RimWorld\.Planet\.(WorldGrid|WorldPawns|WorldObjectsHolder)$
-^Verse\.(VacuumUtility|VacuumComponent|Map|MapTemperature|PawnGenerationRequest|DefGenerator|ShortHashGiver)$
+^(RimWorld|Verse)\.(ShipJobDef|GenStepDef|ThoughtDef|ThoughtStage)$

@@ -94,7 +94,10 @@ namespace YorungeGezintisi
             PlanetLayer orbit = Find.WorldGrid.Orbit;
             if (orbit == null) return false;
             PlanetTile tile;
-            if (!TileFinder.TryFindNewSiteTile(out tile, 1, 10, canBeSpace: true, layer: orbit)) return false;
+            if (!TileFinder.TryFindNewSiteTile(out tile, 1, 10, canBeSpace: true, layer: orbit)
+                && !TileFinder.TryFindTileWithDistance(orbit.GetClosestTile(HomeMap.Tile), 1, 10, out tile,
+                    t => !Find.WorldObjects.AnyWorldObjectAt(t)))
+                return false;
 
             station = (WorldObject_Station)WorldObjectMaker.MakeWorldObject(
                 DefDatabase<WorldObjectDef>.GetNamed("YG_OrbitalStation"));
@@ -157,10 +160,18 @@ namespace YorungeGezintisi
             else comp.permitShuttle = true;
         }
 
-        static void SendAway(TransportShip ship)
+        static void SendAway(TransportShip ship, bool ejectItems = false)
         {
-            if (ship != null && !ship.Disposed && ship.ShipExistsAndIsSpawned)
-                ship.ForceJob(ShipJobDefOf.FlyAway);
+            if (ship == null || ship.Disposed || !ship.ShipExistsAndIsSpawned) return;
+            ThingOwner inner = ship.TransporterComp.innerContainer;
+            foreach (Thing t in inner.ToList())
+            {
+                Pawn p = t as Pawn;
+                if (p != null ? p.Faction != Faction.OfPlayer : !ejectItems) continue;
+                Thing dropped;
+                inner.TryDrop(t, ship.shipThing.Position, ship.shipThing.Map, ThingPlaceMode.Near, out dropped);
+            }
+            ship.ForceJob(ShipJobDefOf.FlyAway);
         }
 
         // ---- Dugmeler ----
@@ -326,11 +337,6 @@ namespace YorungeGezintisi
             }
         }
 
-        protected override void ProcessQuestSignal(Signal signal)
-        {
-            base.ProcessQuestSignal(signal);
-        }
-
         public override void QuestPartTick()
         {
             if (Now < nextCheck) return;
@@ -360,7 +366,7 @@ namespace YorungeGezintisi
             if (map != null && map.mapPawns.FreeColonistsSpawnedCount > 0)
             {
                 if (!populated) Populate(map);
-                SendAway(homeShip);
+                SendAway(homeShip, true);
                 homeShip = null;
                 stage = Stage.Party;
                 return;
@@ -369,7 +375,7 @@ namespace YorungeGezintisi
             if (!shuttleExpired && Now > boardingDeadline)
             {
                 shuttleExpired = true;
-                SendAway(homeShip);
+                SendAway(homeShip, true);
                 string msg = "YG_ShuttleGone".Translate();
                 Messages.Message(msg, MessageTypeDefOf.NegativeEvent);
             }
@@ -417,7 +423,11 @@ namespace YorungeGezintisi
             else if (stage == Stage.Attack) TickAttack(map);
             else if (stage == Stage.Leaving) TickLeaving(map);
 
-            if (attacked) TickRaiders(map);
+            if (attacked)
+            {
+                TickRaiders(map);
+                TickReinforcements(map);
+            }
         }
 
         void TickParty(Map map)
@@ -528,6 +538,13 @@ namespace YorungeGezintisi
                     canSteal: false), map, idle);
         }
 
+        void TickReinforcements(Map map)
+        {
+            List<Pawn> idle = guards.Where(p => p != null && p.Spawned && p.Map == map && !p.Dead
+                && !p.Downed && p.GetLord() == null).ToList();
+            if (idle.Count > 0) Gather(idle, Yer.Hall(map), 8f, 45f);
+        }
+
         void TickAttack(Map map)
         {
             if (Now < rescueTick) return;
@@ -578,6 +595,7 @@ namespace YorungeGezintisi
                     ship.AddJob(wait);
                     ship.AddJob(ShipJobDefOf.FlyAway);
                     ship.ShuttleComp.requiredPawns = load;
+                    ship.ShuttleComp.acceptColonists = false;
                     ship.Start();
                     guestShips.Add(ship);
                 }
@@ -669,7 +687,8 @@ namespace YorungeGezintisi
                 quest.End(QuestEndOutcome.Success);
                 return;
             }
-            if (!homeShip.ShipExistsAndIsSpawned) return;
+            // Yolcular ve yukler inene kadar bekle
+            if (!homeShip.ShipExistsAndIsSpawned || !(homeShip.curJob is ShipJob_Excursion)) return;
 
             ThingOwner inner = homeShip.TransporterComp.innerContainer;
             bool loaded = inner.Any(t => t.def == ThingDefOf.Apparel_Vacsuit)
@@ -701,7 +720,7 @@ namespace YorungeGezintisi
                 return;
             }
 
-            if (stage == Stage.Boarding || stage == Stage.Vacsuit) SendAway(homeShip);
+            if (stage == Stage.Boarding || stage == Stage.Vacsuit) SendAway(homeShip, stage == Stage.Boarding);
             if (station != null && !station.Destroyed)
             {
                 station.removable = true;

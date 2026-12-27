@@ -3,6 +3,7 @@
   <QuestScriptDef>
     <defName>YG_OrbitalExcursion</defName>
     <rootSelectionWeight>1</rootSelectionWeight>
+    <randomlySelectable>true</randomlySelectable>
     <rootMinPoints>0</rootMinPoints>
     <minRefireDays>20</minRefireDays>
     <defaultChallengeRating>2</defaultChallengeRating>
