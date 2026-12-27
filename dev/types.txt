@@ -1,7 +1,3 @@
-\.(Quest|QuestPart|QuestPartActivable|QuestScriptDef|QuestUtility|QuestManager)$
-QuestGen\.(QuestNode|QuestGen|Slate)$
-\.(TransportShip|TransportShipMaker|TransportShipDef|ShipJob|ShipJobMaker|ShipJob_Wait|ShipJob_WaitTime|ShipJob_WaitSendable|ShipJob_WaitForever|ShipJob_FlyAway|ShipJob_Unload|ShipJob_Arrive|CompShuttle|CompTransporter|ShipJobDefOf|TransportShipDefOf)$
-\.(SpaceMapParent|MapParent|WorldObject|WorldObjectMaker|GetOrGenerateMapUtility|PlanetTile|PlanetLayer|TileFinder|MapParentUtility|TransportersArrivalAction_VisitSpace|TransportersArrivalAction_VisitSite)$
-\.(MapGeneratorDef|GenStepDef|GenStep|GenStepParams|BiomeDefOf|PlanetLayerDefOf|MapGeneratorDefOf|WorldObjectDefOf|RoyalTitleDefOf|FactionDefOf|TerrainDefOf|ThingDefOf|PawnKindDefOf)$
-\.(LordMaker|LordJob_DefendPoint|LordJob_DefendBase|LordJob_AssaultColony|LordJob_ExitMapBest|LordJob_Joinable_Speech|LordJob_Joinable_Gathering|GatheringWorker|SpeechUtility)$
-\.(Pawn_RoyaltyTracker|RoyalTitleDef|TradeUtility|DropCellFinder|FactionUtility|SkyfallerMaker|GameComponent|MapComponent)$
+^RimWorld\.(BiomeDef|Faction|ShipJob_Unload|WorldObjectDef|LordJob_ExitOnShuttle)$
+^RimWorld\.Planet\.(WorldGrid|WorldPawns|WorldObjectsHolder)$
+^Verse\.(VacuumUtility|VacuumComponent|Map|MapTemperature|PawnGenerationRequest|DefGenerator|ShortHashGiver)$
