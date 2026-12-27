@@ -157,4 +157,10 @@
       </li>
     </stages>
   </ThoughtDef>
+
+  <JobDef>
+    <defName>YG_FieldTend</defName>
+    <driverClass>YorungeGezintisi.JobDriver_FieldTend</driverClass>
+    <reportString>TargetA tedavi ediliyor.</reportString>
+  </JobDef>
 </Defs>

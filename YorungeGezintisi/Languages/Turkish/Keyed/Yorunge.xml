@@ -26,9 +26,11 @@
   <YG_DepartureTitle>Mekikler geliyor</YG_DepartureTitle>
   <YG_Departure>Misafirler ayrılıyor. İniş alanının ortasındaki mekik sizin için bekleyecek.</YG_Departure>
   <YG_AttackTitle>Korsan baskını!</YG_AttackTitle>
-  <YG_Attack>Korsan mekikleri istasyona iniyor! Soylular kaçışıyor, muhafızlar karşı koyuyor. Kurtarma mekikleri birkaç saat içinde gelecek.</YG_Attack>
+  <YG_Attack>Korsan mekikleri istasyona iniyor! Soylular kaçışıyor, muhafızlar karşı koyuyor. Destek kapsülleri yaklaşık bir saat içinde, kurtarma mekikleri daha sonra gelecek.</YG_Attack>
+  <YG_DropTitle>Destek kapsülleri</YG_DropTitle>
+  <YG_Drop>İmparatorluk askerleri drop pod ile iniyor ve doğrudan korsanlara saldırıyor.</YG_Drop>
   <YG_RescueTitle>Kurtarma mekikleri</YG_RescueTitle>
-  <YG_Rescue>Kurtarma mekikleri iniyor. İniş alanının ortasındaki mekik sizin.</YG_Rescue>
+  <YG_Rescue>Kurtarma mekikleri ağır askerler ve sağlıkçılarla iniyor. Sağlıkçılar yaralıları tedavi ettikten sonra soylular ayrılacak. İniş alanının ortasındaki mekik sizin.</YG_Rescue>
   <YG_HomeTitle>Eve dönüş</YG_HomeTitle>
   <YG_Home>Mekik koloniye dönüyor. Gitmeden önce vakum giysisini ve kaskını geri istiyor: giysileri çıkarıp (Teçhizat sekmesinden bırakıp) mekiğe yükleyin.</YG_Home>
   <YG_VacsuitLost>Vakum giysisi geri verilmedi. Mekik onsuz ayrıldı.</YG_VacsuitLost>
