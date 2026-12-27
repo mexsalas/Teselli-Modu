@@ -30,6 +30,7 @@ namespace YorungeGezintisi
         bool populated, arrived, speechStarted, speechDone, attacked, shuttleExpired;
         int nextCheck, boardingDeadline, speechTick, speechEnd, nextLine,
             attackTick, rescueTick, guestDeadline, vacsuitDeadline, giftGoodwill;
+        int nextHunt;
 
         static int Now => Find.TickManager.TicksGame;
 
@@ -285,26 +286,42 @@ namespace YorungeGezintisi
 
             string[] nobleKinds = { "Empire_Royal_NobleWimp", "Empire_Royal_Yeoman", "Empire_Royal_Knight",
                 "Empire_Royal_Praetor", "Empire_Royal_Baron" };
-            for (int i = 0; i < 7; i++)
-                guests.Add(SpawnNear(Util.MakePawn(
+            IntVec3[] rooms = { Yer.Hall(map), Yer.East(map), Yer.West(map), Yer.Lobby(map), Yer.SafeRoom(map) };
+            List<Pawn>[] inRoom = { new List<Pawn>(), new List<Pawn>(), new List<Pawn>(), new List<Pawn>(), new List<Pawn>() };
+            if (host != null && host.Spawned) inRoom[0].Add(host);
+
+            for (int i = 0; i < 11; i++)
+            {
+                Pawn p = SpawnNear(Util.MakePawn(
                     Util.Kind(nobleKinds.RandomElement(), PawnKindDefOf.Empire_Royal_NobleWimp), empire),
-                    Yer.Hall(map), map));
+                    rooms[i % 3], map);
+                guests.Add(p);
+                inRoom[i % 3].Add(p);
+            }
 
             Faction outlander = Find.FactionManager.FirstFactionOfDef(FactionDefOf.OutlanderCivil);
             if (outlander != null && !outlander.HostileTo(Faction.OfPlayer) && !outlander.HostileTo(empire))
-                for (int i = 0; i < 3; i++)
-                    guests.Add(SpawnNear(Util.MakePawn(
-                        Util.Kind("Town_Councilman", PawnKindDefOf.Villager), outlander), Yer.Hall(map), map));
+                for (int i = 0; i < 4; i++)
+                {
+                    Pawn p = SpawnNear(Util.MakePawn(
+                        Util.Kind("Town_Councilman", PawnKindDefOf.Villager), outlander), rooms[3], map);
+                    guests.Add(p);
+                    inRoom[3].Add(p);
+                }
+            for (int r = 0; r < 4; r++) Gather(inRoom[r], rooms[r], 7f, 10f);
 
-            for (int i = 0; i < 8; i++)
+            // Muhafizlar: cogu Janissary, bir kismi Katafrak, cok azi Trooper
+            int[] posts = { 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4 };
+            List<Pawn>[] guardPost = { new List<Pawn>(), new List<Pawn>(), new List<Pawn>(), new List<Pawn>(), new List<Pawn>() };
+            for (int i = 0; i < posts.Length; i++)
             {
-                PawnKindDef kind = i < 5 ? PawnKindDefOf.Empire_Fighter_Janissary
-                    : i < 7 ? PawnKindDefOf.Empire_Fighter_Cataphract : PawnKindDefOf.Empire_Fighter_Trooper;
-                guards.Add(SpawnNear(Util.MakePawn(kind, empire), Yer.Hall(map), map));
+                PawnKindDef kind = i % 14 == 13 ? PawnKindDefOf.Empire_Fighter_Trooper
+                    : i % 3 == 2 ? PawnKindDefOf.Empire_Fighter_Cataphract : PawnKindDefOf.Empire_Fighter_Janissary;
+                Pawn p = SpawnNear(Util.MakePawn(kind, empire), rooms[posts[i]], map);
+                guards.Add(p);
+                guardPost[posts[i]].Add(p);
             }
-
-            Gather(guests, Yer.Hall(map), 9f, 12f);
-            Gather(guards, Yer.Hall(map), 16f, 30f);
+            for (int r = 0; r < 5; r++) Gather(guardPost[r], rooms[r], 8f, 25f);
 
             string title = "YG_ArrivedTitle".Translate();
             string text = "YG_Arrived".Translate(host.LabelShort);
@@ -551,15 +568,22 @@ namespace YorungeGezintisi
             {
                 groupKind = PawnGroupKindDefOf.Combat,
                 faction = faction,
-                points = Mathf.Clamp(quest.points * 1.5f, 1500f, 3500f),
+                points = Mathf.Clamp(quest.points * 3f, 4500f, 8000f),
                 tile = map.Tile
             }).ToList();
             if (raiders.Count == 0) return;
+            // Fraksiyonun en guclu savascilarindan ek bir vurucu ekip
+            List<PawnKindDef> elite = faction.def.pawnGroupMakers
+                .Where(g => g.kindDef == PawnGroupKindDefOf.Combat)
+                .SelectMany(g => g.options).Select(o => o.kind).Distinct()
+                .OrderByDescending(k => k.combatPower).Take(3).ToList();
+            if (elite.Count > 0)
+                for (int i = 0; i < 8; i++) raiders.Add(Util.MakePawn(elite.RandomElement(), faction));
             pirates.AddRange(raiders);
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 6; i++)
             {
-                List<Thing> load = raiders.Where((p, n) => n % 3 == i).Cast<Thing>().ToList();
+                List<Thing> load = raiders.Where((p, n) => n % 6 == i).Cast<Thing>().ToList();
                 if (load.Count == 0) continue;
                 TransportShip ship = MakeShip(faction, load);
                 Arrive(ship, map, Yer.RaidPad(map, i));
@@ -572,7 +596,12 @@ namespace YorungeGezintisi
             speechDone = true;
             stage = Stage.Attack;
             rescueTick = Now + Rand.Range(2 * Ayar.Hour, 5 * Ayar.Hour);
-            Gather(guests, Yer.SafeRoom(map), 3f, 5f);
+            if (noble != null && !noble.Dead && noble.MapHeld == map)
+            {
+                ThoughtDef scared = DefDatabase<ThoughtDef>.GetNamedSilentFail("YG_Attacked");
+                if (scared != null) noble.needs?.mood?.thoughts.memories.TryGainMemory(scared);
+            }
+            Gather(guests, Yer.SafeRoom(map), 5f, 7f);
             Gather(guards, Yer.Hall(map), 8f, 45f);
 
             string title = "YG_AttackTitle".Translate();
@@ -585,6 +614,7 @@ namespace YorungeGezintisi
         void TickRaiders(Map map)
         {
             pirates.RemoveAll(p => p == null || p.Dead || p.Destroyed);
+            HuntNobles(map);
             List<Pawn> idle = pirates.Where(p => p.Spawned && p.Map == map && !p.Downed
                 && !p.IsPrisoner && p.Faction != Faction.OfPlayer && p.GetLord() == null).ToList();
             if (idle.Count == 0) return;
@@ -593,8 +623,40 @@ namespace YorungeGezintisi
                 foreach (Pawn p in idle) lord.AddPawn(p);
             else
                 LordMaker.MakeNewLord(idle[0].Faction, new LordJob_AssaultColony(idle[0].Faction,
-                    canKidnap: false, canTimeoutOrFlee: true, sappers: false, useAvoidGridSmart: false,
+                    canKidnap: false, canTimeoutOrFlee: false, sappers: false, useAvoidGridSmart: false,
                     canSteal: false), map, idle);
+        }
+
+        void HuntNobles(Map map)
+        {
+            if (Now < nextHunt) return;
+            nextHunt = Now + 240;
+            List<Pawn> prey = guests.Concat(travellers).Where(p => p != null && !p.Dead && !p.Downed
+                && p.Spawned && p.Map == map && p.royalty?.MostSeniorTitle != null).ToList();
+            if (prey.Count == 0) return;
+
+            foreach (Pawn raider in pirates.Where(p => p.thingIDNumber % 3 != 0 && p.Spawned && p.Map == map
+                && !p.Downed && !p.InMentalState && p.GetLord() != null).ToList())
+            {
+                Pawn current = raider.CurJob?.targetA.Thing as Pawn;
+                if (current != null && (prey.Contains(current)
+                    || current.Position.InHorDistOf(raider.Position, 6f))) continue;
+
+                Pawn target = prey.OrderBy(x => x.Position.DistanceToSquared(raider.Position)).First();
+                Verb verb = raider.TryGetAttackVerb(target);
+                Job job;
+                if (verb == null || verb.IsMeleeAttack)
+                    job = JobMaker.MakeJob(JobDefOf.AttackMelee, target);
+                else if (raider.Position.InHorDistOf(target.Position, verb.verbProps.range)
+                    && GenSight.LineOfSight(raider.Position, target.Position, map, true))
+                    job = JobMaker.MakeJob(JobDefOf.AttackStatic, target);
+                else
+                    job = JobMaker.MakeJob(JobDefOf.Goto,
+                        CellFinder.RandomClosewalkCellNear(target.Position, map, 5));
+                job.canBashDoors = true;
+                job.expiryInterval = 500;
+                raider.jobs.StartJob(job, JobCondition.InterruptForced);
+            }
         }
 
         void TickReinforcements(Map map)
@@ -608,19 +670,22 @@ namespace YorungeGezintisi
         {
             if (Now < rescueTick) return;
 
-            List<Thing> troops = new List<Thing>();
-            for (int i = 0; i < 6; i++)
+            for (int s = 0; s < 2; s++)
             {
-                Pawn p = Util.MakePawn(i < 4 ? PawnKindDefOf.Empire_Fighter_Janissary
-                    : PawnKindDefOf.Empire_Fighter_Cataphract, empire);
-                troops.Add(p);
-                guards.Add(p);
+                List<Thing> troops = new List<Thing>();
+                for (int i = 0; i < 6; i++)
+                {
+                    Pawn p = Util.MakePawn(i < 4 ? PawnKindDefOf.Empire_Fighter_Janissary
+                        : PawnKindDefOf.Empire_Fighter_Cataphract, empire);
+                    troops.Add(p);
+                    guards.Add(p);
+                }
+                TransportShip ship = MakeShip(empire, troops);
+                Arrive(ship, map, Yer.RescuePad(map, s));
+                Unload(ship);
+                ship.AddJob(ShipJobDefOf.FlyAway);
+                ship.Start();
             }
-            TransportShip ship = MakeShip(empire, troops);
-            Arrive(ship, map, Yer.RescuePad(map));
-            Unload(ship);
-            ship.AddJob(ShipJobDefOf.FlyAway);
-            ship.Start();
 
             BeginDeparture(map, "YG_RescueTitle", "YG_Rescue");
         }

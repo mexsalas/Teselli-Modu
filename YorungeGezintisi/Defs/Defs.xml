@@ -38,7 +38,7 @@
     <expandingIconTexture>World/WorldObjects/Expanding/Town</expandingIconTexture>
     <expandingIconPriority>2</expandingIconPriority>
     <mapGenerator>YG_Station</mapGenerator>
-    <overrideMapSize>(100,1,100)</overrideMapSize>
+    <overrideMapSize>(150,1,150)</overrideMapSize>
     <canHaveFaction>true</canHaveFaction>
     <canHaveMap>true</canHaveMap>
     <validLaunchTarget>true</validLaunchTarget>
@@ -91,7 +91,7 @@
   <ThoughtDef>
     <defName>YG_CeremonyEpic</defName>
     <thoughtClass>Thought_Memory</thoughtClass>
-    <durationDays>6</durationDays>
+    <durationDays>5</durationDays>
     <stackLimit>1</stackLimit>
     <stages>
       <li>
@@ -105,7 +105,7 @@
   <ThoughtDef>
     <defName>YG_CeremonyGood</defName>
     <thoughtClass>Thought_Memory</thoughtClass>
-    <durationDays>6</durationDays>
+    <durationDays>5</durationDays>
     <stackLimit>1</stackLimit>
     <stages>
       <li>
@@ -119,7 +119,7 @@
   <ThoughtDef>
     <defName>YG_CeremonyDull</defName>
     <thoughtClass>Thought_Memory</thoughtClass>
-    <durationDays>6</durationDays>
+    <durationDays>5</durationDays>
     <stackLimit>1</stackLimit>
     <stages>
       <li>
@@ -133,13 +133,27 @@
   <ThoughtDef>
     <defName>YG_CeremonyTerrible</defName>
     <thoughtClass>Thought_Memory</thoughtClass>
-    <durationDays>6</durationDays>
+    <durationDays>5</durationDays>
     <stackLimit>1</stackLimit>
     <stages>
       <li>
         <label>kötü açılış töreni</label>
         <description>Berbat bir törendi. Buna neden katıldım ki.</description>
         <baseMoodEffect>-3</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+
+  <ThoughtDef>
+    <defName>YG_Attacked</defName>
+    <thoughtClass>Thought_Memory</thoughtClass>
+    <durationDays>3</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>saldırıya uğradım</label>
+        <description>Saldırıya uğradım. Bu imparatorluk beni koruyamıyor mu!</description>
+        <baseMoodEffect>-5</baseMoodEffect>
       </li>
     </stages>
   </ThoughtDef>
