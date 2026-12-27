@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <QuestScriptDef>
+    <defName>YG_OrbitalExcursion</defName>
+    <rootSelectionWeight>1</rootSelectionWeight>
+    <rootMinPoints>0</rootMinPoints>
+    <minRefireDays>20</minRefireDays>
+    <defaultChallengeRating>2</defaultChallengeRating>
+    <expireDaysRange>6~6</expireDaysRange>
+    <autoAccept>false</autoAccept>
+    <canOccurOnAllPlanetLayers>true</canOccurOnAllPlanetLayers>
+    <questNameRules>
+      <rulesStrings>
+        <li>questName->Yörünge Gemisi Gezintisi</li>
+      </rulesStrings>
+    </questNameRules>
+    <questDescriptionRules>
+      <rulesStrings>
+        <li>questDescription->[davetMetni]</li>
+      </rulesStrings>
+    </questDescriptionRules>
+    <root Class="YorungeGezintisi.QuestNode_Excursion" />
+  </QuestScriptDef>
+
+  <ShipJobDef>
+    <defName>YG_ExcursionWait</defName>
+    <jobClass>YorungeGezintisi.ShipJob_Excursion</jobClass>
+  </ShipJobDef>
+
+  <WorldObjectDef>
+    <defName>YG_OrbitalStation</defName>
+    <label>yörünge istasyonu</label>
+    <description>İmparatorluk soylularının açılışına davetli olduğunuz yörünge işletmesi.</description>
+    <worldObjectClass>YorungeGezintisi.WorldObject_Station</worldObjectClass>
+    <texture>World/WorldObjects/DefaultSettlement</texture>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconTexture>World/WorldObjects/Expanding/Town</expandingIconTexture>
+    <expandingIconPriority>2</expandingIconPriority>
+    <mapGenerator>YG_Station</mapGenerator>
+    <overrideMapSize>(100,1,100)</overrideMapSize>
+    <canHaveFaction>true</canHaveFaction>
+    <canHaveMap>true</canHaveMap>
+    <validLaunchTarget>true</validLaunchTarget>
+    <useDynamicDrawer>true</useDynamicDrawer>
+    <fullyExpandedInSpace>true</fullyExpandedInSpace>
+    <expandMore>true</expandMore>
+    <selectable>true</selectable>
+  </WorldObjectDef>
+
+  <MapGeneratorDef>
+    <defName>YG_Station</defName>
+    <label>yörünge istasyonu</label>
+    <disableCallAid>true</disableCallAid>
+    <disableMapClippers>true</disableMapClippers>
+    <renderWorld>true</renderWorld>
+    <ignoreAreaRevealedLetter>true</ignoreAreaRevealedLetter>
+    <genSteps>
+      <li>YG_GenStation</li>
+    </genSteps>
+  </MapGeneratorDef>
+
+  <GenStepDef>
+    <defName>YG_GenStation</defName>
+    <order>10</order>
+    <genStep Class="YorungeGezintisi.GenStep_Station" />
+  </GenStepDef>
+
+  <!-- Istasyon atmosfer kalkaniyla korunur: vakum yok, sicaklik sabit -->
+  <BiomeDef>
+    <defName>YG_StationBiome</defName>
+    <label>istasyon atmosferi</label>
+    <description>Atmosfer kalkanıyla korunan yörünge istasyonu.</description>
+    <workerClass>BiomeWorker_Space</workerClass>
+    <generatesNaturally>false</generatesNaturally>
+    <canBuildBase>false</canBuildBase>
+    <canAutoChoose>false</canAutoChoose>
+    <animalDensity>0</animalDensity>
+    <plantDensity>0</plantDensity>
+    <diseaseMtbDays>9999</diseaseMtbDays>
+    <constantOutdoorTemperature>21</constantOutdoorTemperature>
+    <inVacuum>false</inVacuum>
+    <canExitMap>false</canExitMap>
+    <noAmbientWind>true</noAmbientWind>
+    <wildAnimalsCanWanderInto>false</wildAnimalsCanWanderInto>
+    <baseWeatherCommonalities>
+      <Clear>1</Clear>
+    </baseWeatherCommonalities>
+  </BiomeDef>
+
+  <ThoughtDef>
+    <defName>YG_AttendedOpening</defName>
+    <thoughtClass>Thought_Memory</thoughtClass>
+    <durationDays>5</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>görkemli açılış</label>
+        <description>Yörüngedeki bir açılışta soyluların arasındaydım.</description>
+        <baseMoodEffect>5</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+</Defs>

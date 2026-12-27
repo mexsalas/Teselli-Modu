@@ -8,8 +8,19 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
-      - run: |
-          unzip -o '*.zip'
+      - name: Yorunge Gezintisi
+        run: |
+          dotnet build YorungeGezintisi/Source -c Release
+          mkdir -p out-yorunge
+          cp -r YorungeGezintisi out-yorunge/
+          rm -rf out-yorunge/YorungeGezintisi/Source
+      - uses: actions/upload-artifact@v6
+        with:
+          name: YorungeGezintisi
+          path: out-yorunge
+      - name: Teselli Hediyesi
+        run: |
+          unzip -o 'TeselliHediyesi*.zip'
           dotnet build TeselliHediyesi/Source -c Release
           rm -rf TeselliHediyesi/Source
           mkdir out && mv TeselliHediyesi out/

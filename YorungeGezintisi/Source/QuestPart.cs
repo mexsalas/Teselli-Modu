@@ -1,0 +1,758 @@
+using System.Collections.Generic;
+using System.Linq;
+using RimWorld;
+using RimWorld.Planet;
+using UnityEngine;
+using Verse;
+using Verse.AI.Group;
+
+namespace YorungeGezintisi
+{
+    public enum Stage { Boarding, Party, Attack, Leaving, Vacsuit }
+
+    public class QuestPart_Excursion : QuestPartActivable
+    {
+        public Pawn noble, host;
+        public Faction empire;
+        public MapParent homeParent;
+        public int theme;
+
+        WorldObject_Station station;
+        TransportShip homeShip, stationShip;
+        List<TransportShip> guestShips = new List<TransportShip>();
+        List<TransportShip> assignedShips = new List<TransportShip>();
+        List<Pawn> travellers = new List<Pawn>();
+        List<Pawn> guests = new List<Pawn>();
+        List<Pawn> guards = new List<Pawn>();
+        List<Pawn> pirates = new List<Pawn>();
+        Stage stage;
+        bool populated, arrived, speechStarted, speechDone, attacked, shuttleExpired;
+        int nextCheck, boardingDeadline, speechTick, speechEnd, nextLine,
+            attackTick, rescueTick, guestDeadline, vacsuitDeadline;
+
+        static int Now => Find.TickManager.TicksGame;
+
+        Map StationMap => station != null && !station.Destroyed && station.HasMap ? station.Map : null;
+
+        Map HomeMap => homeParent != null && homeParent.HasMap ? homeParent.Map : Find.AnyPlayerHomeMap;
+
+        public override IEnumerable<GlobalTargetInfo> QuestLookTargets
+        {
+            get
+            {
+                if (station != null && !station.Destroyed) yield return station;
+                if (noble != null) yield return noble;
+            }
+        }
+
+        public override IEnumerable<Faction> InvolvedFactions
+        {
+            get { if (empire != null) yield return empire; }
+        }
+
+        public override bool QuestPartReserves(Pawn p) => p == host;
+
+        public override bool QuestPartReserves(TransportShip ship) => ship == homeShip || ship == stationShip;
+
+        protected override void Enable(SignalArgs receivedArgs)
+        {
+            base.Enable(receivedArgs);
+            Map home = HomeMap;
+            if (home == null || !CreateStation())
+            {
+                Log.Error("[Yorunge Gezintisi] Istasyon olusturulamadi.");
+                quest.End(QuestEndOutcome.InvalidPreAcceptance);
+                return;
+            }
+
+            List<Thing> gear = new List<Thing>
+            {
+                MakeGear(ThingDefOf.Apparel_Vacsuit),
+                MakeGear(ThingDefOf.Apparel_VacsuitHelmet)
+            };
+            homeShip = MakeShip(empire, gear);
+            Arrive(homeShip, home, DropCellFinder.GetBestShuttleLandingSpot(home, empire));
+            Unload(homeShip);
+            Wait(homeShip, ShuttleMode.ToStation);
+            homeShip.Start();
+
+            boardingDeadline = Now + Ayar.Day;
+            stage = Stage.Boarding;
+            string msg = "YG_ShuttleArrived".Translate(noble.LabelShort);
+            Messages.Message(msg, noble, MessageTypeDefOf.PositiveEvent);
+        }
+
+        static Thing MakeGear(ThingDef def)
+        {
+            Thing t = ThingMaker.MakeThing(def, def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null);
+            t.TryGetComp<CompQuality>()?.SetQuality(QualityCategory.Good, ArtGenerationContext.Outsider);
+            return t;
+        }
+
+        bool CreateStation()
+        {
+            PlanetLayer orbit = Find.WorldGrid.Orbit;
+            if (orbit == null) return false;
+            PlanetTile tile;
+            if (!TileFinder.TryFindNewSiteTile(out tile, 1, 10, canBeSpace: true, layer: orbit)) return false;
+
+            station = (WorldObject_Station)WorldObjectMaker.MakeWorldObject(
+                DefDatabase<WorldObjectDef>.GetNamed("YG_OrbitalStation"));
+            station.theme = theme;
+            station.Tile = tile;
+            station.SetFaction(empire);
+            string venue = ("YG_Venue" + theme).Translate();
+            station.Name = venue.CapitalizeFirst();
+            station.doorsAlwaysOpenForPlayerPawns = true;
+            Find.WorldObjects.Add(station);
+            return true;
+        }
+
+        // ---- Mekik yardimcilari ----
+
+        static TransportShip MakeShip(Faction faction, List<Thing> contents)
+        {
+            Thing shuttle = ThingMaker.MakeThing(ThingDefOf.Shuttle);
+            if (faction != null) shuttle.SetFaction(faction);
+            return TransportShipMaker.MakeTransportShip(TransportShipDefOf.Ship_Shuttle, contents, shuttle);
+        }
+
+        static void Arrive(TransportShip ship, Map map, IntVec3 cell)
+        {
+            ShipJob_Arrive job = (ShipJob_Arrive)ShipJobMaker.MakeShipJob(ShipJobDefOf.Arrive);
+            job.mapParent = map.Parent;
+            job.cell = cell;
+            job.factionForArrival = ship.shipThing.Faction;
+            ship.AddJob(job);
+        }
+
+        static void Unload(TransportShip ship)
+        {
+            ShipJob_Unload job = (ShipJob_Unload)ShipJobMaker.MakeShipJob(ShipJobDefOf.Unload);
+            job.dropMode = TransportShipDropMode.All;
+            job.unforbidAll = true;
+            ship.AddJob(job);
+        }
+
+        void Wait(TransportShip ship, ShuttleMode mode)
+        {
+            ShipJob_Excursion job = (ShipJob_Excursion)ShipJobMaker.MakeShipJob(
+                DefDatabase<ShipJobDef>.GetNamed("YG_ExcursionWait"));
+            job.mode = mode;
+            job.quest = quest;
+            job.showGizmos = true;
+            ship.AddJob(job);
+
+            CompShuttle comp = ship.ShuttleComp;
+            comp.acceptColonists = true;
+            if (mode == ShuttleMode.Vacsuit)
+            {
+                comp.permitShuttle = false;
+                comp.requiredItems = new List<ThingDefCount>
+                {
+                    new ThingDefCount(ThingDefOf.Apparel_Vacsuit, 1),
+                    new ThingDefCount(ThingDefOf.Apparel_VacsuitHelmet, 1)
+                };
+            }
+            else comp.permitShuttle = true;
+        }
+
+        static void SendAway(TransportShip ship)
+        {
+            if (ship != null && !ship.Disposed && ship.ShipExistsAndIsSpawned)
+                ship.ForceJob(ShipJobDefOf.FlyAway);
+        }
+
+        // ---- Dugmeler ----
+
+        public void TryLaunch(ShipJob_Excursion job)
+        {
+            TransportShip ship = job.transportShip;
+            List<Pawn> pawns = ship.TransporterComp.innerContainer.OfType<Pawn>().ToList();
+
+            if (job.mode == ShuttleMode.ToStation)
+            {
+                if (!pawns.Contains(noble))
+                {
+                    Reject("YG_NeedNoble".Translate(noble.LabelShort));
+                    return;
+                }
+                if (pawns.Count > 2 || pawns.Any(p => !job.Allows(p)))
+                {
+                    Reject("YG_BadPassenger".Translate());
+                    return;
+                }
+                LongEventHandler.QueueLongEvent(() => DepartToStation(ship), "YG_Travelling", false, null);
+            }
+            else
+            {
+                if (pawns.Count == 0)
+                {
+                    Reject("YG_NoPassenger".Translate());
+                    return;
+                }
+                Pawn left = travellers.FirstOrDefault(p => !p.Dead && p.Spawned
+                    && p.Map == StationMap && !pawns.Contains(p));
+                if (left != null)
+                {
+                    Reject("YG_LeftBehind".Translate(left.LabelShort));
+                    return;
+                }
+                List<Thing> cargo = ship.TransporterComp.innerContainer.ToList();
+                foreach (Thing t in cargo) ship.TransporterComp.innerContainer.Remove(t);
+                SendAway(ship);
+                GoHome(cargo);
+            }
+        }
+
+        static void Reject(string text)
+        {
+            Messages.Message(text, MessageTypeDefOf.RejectInput, false);
+        }
+
+        void DepartToStation(TransportShip ship)
+        {
+            // Once harita uretilir: hata olursa yolcular evdeki mekikte guvende kalir
+            Map map = GetOrGenerateMapUtility.GetOrGenerateMap(station.Tile, station.def.overrideMapSize.Value, station.def);
+            if (map == null) return;
+            if (!populated) Populate(map);
+
+            ThingOwner inner = ship.TransporterComp.innerContainer;
+            List<Thing> cargo = new List<Thing>();
+            float giftValue = 0f;
+            foreach (Thing t in inner.ToList())
+            {
+                inner.Remove(t);
+                if (t is Pawn || Util.IsVacGear(t.def)) cargo.Add(t);
+                else
+                {
+                    giftValue += t.MarketValue * t.stackCount;
+                    t.Destroy();
+                }
+            }
+            foreach (Pawn p in cargo.OfType<Pawn>())
+            {
+                Util.CareFor(p);
+                travellers.Add(p);
+            }
+
+            TransportShip trip = MakeShip(empire, cargo);
+            Arrive(trip, map, Yer.PlayerPad(map));
+            Unload(trip);
+            trip.AddJob(ShipJobDefOf.FlyAway);
+            trip.Start();
+            SendAway(ship);
+            homeShip = null;
+            stage = Stage.Party;
+
+            int goodwill = Mathf.Min(20, (int)(giftValue / 100f));
+            if (goodwill > 0)
+            {
+                Util.Goodwill(empire, goodwill);
+                string msg = "YG_Gifts".Translate(goodwill);
+                Messages.Message(msg, MessageTypeDefOf.PositiveEvent);
+            }
+            CameraJumper.TryJump(Yer.PlayerPad(map), map);
+        }
+
+        // ---- Istasyon ----
+
+        void Populate(Map map)
+        {
+            populated = true;
+            speechTick = Now + 5 * Ayar.Hour;
+            attackTick = Rand.Chance(Ayar.AttackChance) && PirateFaction() != null
+                ? Now + Rand.Range(3 * Ayar.Hour, 6 * Ayar.Hour) : -1;
+
+            if (host != null && !host.Dead && !host.Spawned)
+            {
+                if (Find.WorldPawns.Contains(host)) Find.WorldPawns.RemovePawn(host);
+                GenSpawn.Spawn(host, Yer.Speaker(map), map);
+                guests.Add(host);
+            }
+
+            string[] nobleKinds = { "Empire_Royal_NobleWimp", "Empire_Royal_Yeoman", "Empire_Royal_Knight",
+                "Empire_Royal_Praetor", "Empire_Royal_Baron" };
+            for (int i = 0; i < 7; i++)
+                guests.Add(SpawnNear(Util.MakePawn(
+                    Util.Kind(nobleKinds.RandomElement(), PawnKindDefOf.Empire_Royal_NobleWimp), empire),
+                    Yer.Hall(map), map));
+
+            Faction outlander = Find.FactionManager.FirstFactionOfDef(FactionDefOf.OutlanderCivil);
+            if (outlander != null && !outlander.HostileTo(Faction.OfPlayer) && !outlander.HostileTo(empire))
+                for (int i = 0; i < 3; i++)
+                    guests.Add(SpawnNear(Util.MakePawn(
+                        Util.Kind("Town_Councilman", PawnKindDefOf.Villager), outlander), Yer.Hall(map), map));
+
+            for (int i = 0; i < 8; i++)
+            {
+                PawnKindDef kind = i < 5 ? PawnKindDefOf.Empire_Fighter_Trooper
+                    : i < 7 ? PawnKindDefOf.Empire_Fighter_Janissary : PawnKindDefOf.Empire_Fighter_Cataphract;
+                guards.Add(SpawnNear(Util.MakePawn(kind, empire), Yer.Hall(map), map));
+            }
+
+            Gather(guests, Yer.Hall(map), 9f, 12f);
+            Gather(guards, Yer.Hall(map), 16f, 30f);
+
+            string title = "YG_ArrivedTitle".Translate();
+            string text = "YG_Arrived".Translate(host.LabelShort);
+            Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.PositiveEvent,
+                new TargetInfo(Yer.Hall(map), map), empire);
+        }
+
+        static Pawn SpawnNear(Pawn p, IntVec3 center, Map map)
+        {
+            IntVec3 cell = CellFinder.RandomClosewalkCellNear(center, map, 10);
+            GenSpawn.Spawn(p, cell, map);
+            return p;
+        }
+
+        static void LeaveLord(Pawn p)
+        {
+            p.GetLord()?.Notify_PawnLost(p, PawnLostCondition.LeftVoluntarily);
+        }
+
+        // Verilen piyonlari (faction basina) bir noktada toplar
+        static void Gather(List<Pawn> pawns, IntVec3 point, float wander, float defend)
+        {
+            List<Pawn> able = pawns.Where(p => p != null && p.Spawned && !p.Dead && !p.Downed
+                && p.Faction != Faction.OfPlayer && !p.IsPrisoner).ToList();
+            foreach (IGrouping<Faction, Pawn> group in able.GroupBy(p => p.Faction).ToList())
+            {
+                List<Pawn> list = group.ToList();
+                foreach (Pawn p in list) LeaveLord(p);
+                LordMaker.MakeNewLord(group.Key, new LordJob_DefendPoint(point, wander, defend, false, false),
+                    list[0].Map, list);
+            }
+        }
+
+        protected override void ProcessQuestSignal(Signal signal)
+        {
+            base.ProcessQuestSignal(signal);
+        }
+
+        public override void QuestPartTick()
+        {
+            if (Now < nextCheck) return;
+            nextCheck = Now + 60;
+
+            if (empire == null || empire.HostileTo(Faction.OfPlayer))
+            {
+                quest.End(QuestEndOutcome.Fail);
+                return;
+            }
+
+            if (stage == Stage.Vacsuit) TickVacsuit();
+            else if (stage == Stage.Boarding) TickBoarding();
+            else TickStation();
+        }
+
+        void TickBoarding()
+        {
+            if (noble == null || noble.Dead)
+            {
+                quest.End(QuestEndOutcome.Fail);
+                return;
+            }
+
+            // Oyuncu kendi mekigiyle istasyona geldiyse
+            Map map = StationMap;
+            if (map != null && map.mapPawns.FreeColonistsSpawnedCount > 0)
+            {
+                if (!populated) Populate(map);
+                SendAway(homeShip);
+                homeShip = null;
+                stage = Stage.Party;
+                return;
+            }
+
+            if (!shuttleExpired && Now > boardingDeadline)
+            {
+                shuttleExpired = true;
+                SendAway(homeShip);
+                string msg = "YG_ShuttleGone".Translate();
+                Messages.Message(msg, MessageTypeDefOf.NegativeEvent);
+            }
+            if (Now > boardingDeadline + 2 * Ayar.Day)
+            {
+                Util.Goodwill(empire, Ayar.DeclineGoodwill);
+                quest.End(QuestEndOutcome.Fail);
+            }
+        }
+
+        void TickStation()
+        {
+            Map map = StationMap;
+            if (map == null)
+            {
+                quest.End(QuestEndOutcome.Fail);
+                return;
+            }
+
+            foreach (Pawn p in map.mapPawns.FreeColonistsSpawned)
+            {
+                arrived = true;
+                if (!travellers.Contains(p)) travellers.Add(p);
+            }
+            travellers.RemoveAll(p => p == null);
+
+            if (arrived)
+            {
+                if (travellers.All(p => p.Dead))
+                {
+                    quest.End(QuestEndOutcome.Fail);
+                    return;
+                }
+                // Kendi mekigiyle ayrildilar
+                if (travellers.All(p => p.Dead || p.MapHeld != map))
+                {
+                    SendAway(stationShip);
+                    Finish();
+                    quest.End(noble.Dead ? QuestEndOutcome.Fail : QuestEndOutcome.Success);
+                    return;
+                }
+            }
+
+            if (stage == Stage.Party) TickParty(map);
+            else if (stage == Stage.Attack) TickAttack(map);
+            else if (stage == Stage.Leaving) TickLeaving(map);
+
+            if (attacked) TickRaiders(map);
+        }
+
+        void TickParty(Map map)
+        {
+            if (attackTick > 0 && Now >= attackTick)
+            {
+                StartAttack(map);
+                return;
+            }
+
+            if (!speechStarted && Now >= speechTick)
+            {
+                speechStarted = true;
+                speechEnd = Now + Ayar.Hour;
+                Gather(guests.Where(p => p != host).ToList(), Yer.Audience(map), 4f, 8f);
+                if (host != null) Gather(new List<Pawn> { host }, Yer.Speaker(map), 0.5f, 3f);
+                string title = "YG_SpeechTitle".Translate();
+                string text = "YG_SpeechStart".Translate(host.LabelShort);
+                Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.NeutralEvent,
+                    new TargetInfo(Yer.Lectern(map), map), empire);
+            }
+            else if (speechStarted && !speechDone)
+            {
+                if (Now >= nextLine && host != null && host.Spawned && !host.Downed)
+                {
+                    nextLine = Now + 300;
+                    string line = ("YG_Speech" + Rand.RangeInclusive(1, 4)).Translate();
+                    MoteMaker.ThrowText(host.DrawPos + new Vector3(0f, 0f, 0.8f), map, line, 4f);
+                }
+                // Saldiri planlandiysa konusma bitse de parti surer
+                if (Now >= speechEnd && attackTick <= 0)
+                {
+                    speechDone = true;
+                    ThoughtDef memory = DefDatabase<ThoughtDef>.GetNamedSilentFail("YG_AttendedOpening");
+                    foreach (Pawn p in travellers.Where(x => !x.Dead && x.MapHeld == map))
+                        p.needs?.mood?.thoughts.memories.TryGainMemory(memory);
+                    BeginDeparture(map, "YG_DepartureTitle", "YG_Departure");
+                }
+            }
+        }
+
+        static Faction PirateFaction()
+        {
+            List<Faction> options = new List<Faction>();
+            foreach (string name in new[] { "PirateYttakin", "PirateWaster" })
+            {
+                FactionDef def = DefDatabase<FactionDef>.GetNamedSilentFail(name);
+                Faction f = def == null ? null : Find.FactionManager.FirstFactionOfDef(def);
+                if (f != null && !f.defeated) options.Add(f);
+            }
+            Faction result;
+            return options.TryRandomElement(out result) ? result : null;
+        }
+
+        void StartAttack(Map map)
+        {
+            attackTick = -1;
+            Faction faction = PirateFaction();
+            if (faction == null) return;
+
+            List<Pawn> raiders = PawnGroupMakerUtility.GeneratePawns(new PawnGroupMakerParms
+            {
+                groupKind = PawnGroupKindDefOf.Combat,
+                faction = faction,
+                points = Mathf.Clamp(quest.points * 1.5f, 1500f, 3500f),
+                tile = map.Tile
+            }).ToList();
+            if (raiders.Count == 0) return;
+            pirates.AddRange(raiders);
+
+            for (int i = 0; i < 3; i++)
+            {
+                List<Thing> load = raiders.Where((p, n) => n % 3 == i).Cast<Thing>().ToList();
+                if (load.Count == 0) continue;
+                TransportShip ship = MakeShip(faction, load);
+                Arrive(ship, map, Yer.RaidPad(map, i));
+                Unload(ship);
+                ship.AddJob(ShipJobDefOf.FlyAway);
+                ship.Start();
+            }
+
+            attacked = true;
+            speechDone = true;
+            stage = Stage.Attack;
+            rescueTick = Now + Rand.Range(2 * Ayar.Hour, 5 * Ayar.Hour);
+            Gather(guests, Yer.SafeRoom(map), 3f, 5f);
+            Gather(guards, Yer.Hall(map), 8f, 45f);
+
+            string title = "YG_AttackTitle".Translate();
+            string text = "YG_Attack".Translate();
+            Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.ThreatBig,
+                new TargetInfo(Yer.RaidPad(map, 0), map), faction);
+        }
+
+        // Mekikten inen korsanlara saldiri emri verir
+        void TickRaiders(Map map)
+        {
+            pirates.RemoveAll(p => p == null || p.Dead || p.Destroyed);
+            List<Pawn> idle = pirates.Where(p => p.Spawned && p.Map == map && !p.Downed
+                && !p.IsPrisoner && p.Faction != Faction.OfPlayer && p.GetLord() == null).ToList();
+            if (idle.Count == 0) return;
+            Lord lord = pirates.Where(p => p.Spawned).Select(p => p.GetLord()).FirstOrDefault(l => l != null);
+            if (lord != null)
+                foreach (Pawn p in idle) lord.AddPawn(p);
+            else
+                LordMaker.MakeNewLord(idle[0].Faction, new LordJob_AssaultColony(idle[0].Faction,
+                    canKidnap: false, canTimeoutOrFlee: true, sappers: false, useAvoidGridSmart: false,
+                    canSteal: false), map, idle);
+        }
+
+        void TickAttack(Map map)
+        {
+            if (Now < rescueTick) return;
+
+            List<Thing> troops = new List<Thing>();
+            for (int i = 0; i < 6; i++)
+            {
+                Pawn p = Util.MakePawn(PawnKindDefOf.Empire_Fighter_Janissary, empire);
+                troops.Add(p);
+                guards.Add(p);
+            }
+            TransportShip ship = MakeShip(empire, troops);
+            Arrive(ship, map, Yer.RescuePad(map));
+            Unload(ship);
+            ship.AddJob(ShipJobDefOf.FlyAway);
+            ship.Start();
+
+            BeginDeparture(map, "YG_RescueTitle", "YG_Rescue");
+        }
+
+        void BeginDeparture(Map map, string titleKey, string textKey)
+        {
+            stage = Stage.Leaving;
+            guestDeadline = Now + 4 * Ayar.Hour;
+
+            stationShip = MakeShip(empire, null);
+            Arrive(stationShip, map, Yer.PlayerPad(map));
+            Wait(stationShip, ShuttleMode.ToHome);
+            stationShip.Start();
+
+            List<Pawn> leaving = guests.Where(p => p != null && p.Spawned && !p.Dead && !p.Downed
+                && p.Faction != Faction.OfPlayer && !p.IsPrisoner).ToList();
+            int pad = 0;
+            foreach (IGrouping<Faction, Pawn> group in leaving.GroupBy(p => p.Faction).ToList())
+            {
+                if (pad > 2) break;
+                List<Pawn> list = group.ToList();
+                int perShip = pad == 0 && list.Count > 4 ? (list.Count + 1) / 2 : list.Count;
+                for (int start = 0; start < list.Count && pad <= 2; start += perShip)
+                {
+                    List<Pawn> load = list.Skip(start).Take(perShip).ToList();
+                    TransportShip ship = MakeShip(group.Key, null);
+                    Arrive(ship, map, Yer.GuestPad(map, pad++));
+                    ShipJob_WaitTime wait = (ShipJob_WaitTime)ShipJobMaker.MakeShipJob(ShipJobDefOf.WaitTime);
+                    wait.duration = 3 * Ayar.Hour;
+                    wait.leaveImmediatelyWhenSatisfied = true;
+                    wait.showGizmos = false;
+                    ship.AddJob(wait);
+                    ship.AddJob(ShipJobDefOf.FlyAway);
+                    ship.ShuttleComp.requiredPawns = load;
+                    ship.Start();
+                    guestShips.Add(ship);
+                }
+            }
+
+            string title = titleKey.Translate();
+            string text = textKey.Translate();
+            Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.PositiveEvent,
+                new TargetInfo(Yer.PlayerPad(map), map), empire);
+        }
+
+        void TickLeaving(Map map)
+        {
+            foreach (TransportShip ship in guestShips)
+            {
+                if (ship == null || assignedShips.Contains(ship) || !ship.ShipExistsAndIsSpawned
+                    || !ship.shipThing.Spawned) continue;
+                assignedShips.Add(ship);
+                List<Pawn> load = ship.ShuttleComp.requiredPawns
+                    .Where(p => p != null && p.Spawned && !p.Dead && !p.Downed).ToList();
+                if (load.Count == 0) continue;
+                foreach (Pawn p in load) LeaveLord(p);
+                LordMaker.MakeNewLord(load[0].Faction, new LordJob_ExitOnShuttle(ship.shipThing, false), map, load);
+            }
+
+            // Takilip kalan misafirler icin guvenlik agi
+            if (guestDeadline > 0 && Now > guestDeadline)
+            {
+                guestDeadline = -1;
+                foreach (TransportShip ship in guestShips) SendAway(ship);
+                foreach (Pawn p in guests.Where(x => x != null && x.Spawned && !x.Downed
+                    && x.Faction != Faction.OfPlayer && !x.IsPrisoner).ToList())
+                {
+                    LeaveLord(p);
+                    p.DeSpawn();
+                    Find.WorldPawns.PassToWorld(p);
+                }
+            }
+
+            // Butun yolcular bayilmissa Imparatorluk onlari eve tasir
+            List<Pawn> here = travellers.Where(p => !p.Dead && p.MapHeld == map).ToList();
+            if (attacked && here.Count > 0 && here.All(p => p.Spawned && p.Downed))
+            {
+                List<Thing> cargo = here.Cast<Thing>().ToList();
+                foreach (Pawn p in here) p.DeSpawn();
+                SendAway(stationShip);
+                GoHome(cargo);
+            }
+        }
+
+        // ---- Donus ----
+
+        void GoHome(List<Thing> cargo)
+        {
+            Map home = HomeMap;
+            foreach (Pawn p in cargo.OfType<Pawn>()) Util.CareFor(p);
+
+            homeShip = MakeShip(empire, cargo);
+            Arrive(homeShip, home, DropCellFinder.GetBestShuttleLandingSpot(home, empire));
+            Unload(homeShip);
+            Wait(homeShip, ShuttleMode.Vacsuit);
+            homeShip.Start();
+            stationShip = null;
+            stage = Stage.Vacsuit;
+            vacsuitDeadline = Now + 2 * Ayar.Day;
+            Finish();
+
+            string title = "YG_HomeTitle".Translate();
+            string text = "YG_Home".Translate();
+            Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.PositiveEvent, noble, empire);
+            CameraJumper.TryJump(home.Center, home);
+        }
+
+        // Odul ve istasyonu kapatma
+        void Finish()
+        {
+            if (noble != null && !noble.Dead)
+            {
+                Util.Goodwill(empire, Ayar.SuccessGoodwill);
+                noble.royalty?.GainFavor(empire, 4);
+            }
+            if (station != null && !station.Destroyed) station.removable = true;
+        }
+
+        void TickVacsuit()
+        {
+            if (homeShip == null || homeShip.Disposed)
+            {
+                quest.End(QuestEndOutcome.Success);
+                return;
+            }
+            if (!homeShip.ShipExistsAndIsSpawned) return;
+
+            ThingOwner inner = homeShip.TransporterComp.innerContainer;
+            bool loaded = inner.Any(t => t.def == ThingDefOf.Apparel_Vacsuit)
+                && inner.Any(t => t.def == ThingDefOf.Apparel_VacsuitHelmet)
+                && !inner.Any(t => t is Pawn);
+            bool late = Now > vacsuitDeadline && !inner.Any(t => t is Pawn);
+            if (!loaded && !late) return;
+
+            if (!loaded)
+            {
+                Util.Goodwill(empire, -5);
+                string msg = "YG_VacsuitLost".Translate();
+                Messages.Message(msg, MessageTypeDefOf.NegativeEvent);
+            }
+            SendAway(homeShip);
+            homeShip = null;
+            quest.End(noble != null && !noble.Dead ? QuestEndOutcome.Success : QuestEndOutcome.Fail);
+        }
+
+        public override void Cleanup()
+        {
+            base.Cleanup();
+
+            // Davet reddedildi ya da suresi doldu
+            if (!quest.EverAccepted)
+            {
+                if (empire != null && !empire.HostileTo(Faction.OfPlayer))
+                    Util.Goodwill(empire, Ayar.DeclineGoodwill);
+                return;
+            }
+
+            if (stage == Stage.Boarding || stage == Stage.Vacsuit) SendAway(homeShip);
+            if (station != null && !station.Destroyed)
+            {
+                station.removable = true;
+                if (!station.HasMap) station.Destroy();
+            }
+            if (attacked && host != null && !host.Dead && !empire.HostileTo(Faction.OfPlayer)
+                && Rand.Chance(Ayar.ApologyChance))
+                Current.Game.GetComponent<ApologyComponent>().Schedule(host.Name.ToStringShort);
+        }
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_References.Look(ref noble, "noble", true);
+            Scribe_References.Look(ref host, "host", true);
+            Scribe_References.Look(ref empire, "empire");
+            Scribe_References.Look(ref homeParent, "homeParent");
+            Scribe_References.Look(ref station, "station");
+            Scribe_References.Look(ref homeShip, "homeShip");
+            Scribe_References.Look(ref stationShip, "stationShip");
+            Scribe_Collections.Look(ref guestShips, "guestShips", LookMode.Reference);
+            Scribe_Collections.Look(ref assignedShips, "assignedShips", LookMode.Reference);
+            Scribe_Collections.Look(ref travellers, "travellers", LookMode.Reference);
+            Scribe_Collections.Look(ref guests, "guests", LookMode.Reference);
+            Scribe_Collections.Look(ref guards, "guards", LookMode.Reference);
+            Scribe_Collections.Look(ref pirates, "pirates", LookMode.Reference);
+            Scribe_Values.Look(ref theme, "theme");
+            Scribe_Values.Look(ref stage, "stage");
+            Scribe_Values.Look(ref populated, "populated");
+            Scribe_Values.Look(ref arrived, "arrived");
+            Scribe_Values.Look(ref speechStarted, "speechStarted");
+            Scribe_Values.Look(ref speechDone, "speechDone");
+            Scribe_Values.Look(ref attacked, "attacked");
+            Scribe_Values.Look(ref shuttleExpired, "shuttleExpired");
+            Scribe_Values.Look(ref boardingDeadline, "boardingDeadline");
+            Scribe_Values.Look(ref speechTick, "speechTick");
+            Scribe_Values.Look(ref speechEnd, "speechEnd");
+            Scribe_Values.Look(ref attackTick, "attackTick");
+            Scribe_Values.Look(ref rescueTick, "rescueTick");
+            Scribe_Values.Look(ref guestDeadline, "guestDeadline");
+            Scribe_Values.Look(ref vacsuitDeadline, "vacsuitDeadline");
+
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                if (guestShips == null) guestShips = new List<TransportShip>();
+                if (assignedShips == null) assignedShips = new List<TransportShip>();
+                if (travellers == null) travellers = new List<Pawn>();
+                if (guests == null) guests = new List<Pawn>();
+                if (guards == null) guards = new List<Pawn>();
+                if (pirates == null) pirates = new List<Pawn>();
+            }
+        }
+    }
+}

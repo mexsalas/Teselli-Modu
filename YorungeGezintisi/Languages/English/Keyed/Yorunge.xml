@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <YG_Venue0>yörünge restoranı</YG_Venue0>
+  <YG_Venue1>yörünge müzesi</YG_Venue1>
+  <YG_Venue2>yörünge oteli</YG_Venue2>
+  <YG_Invite>{0}, yeni bir {2} açılışı için davetiye gönderdi:\n\n"{1}, bu açılışta sizi de aramızda görmek istiyoruz. Sizi alması için bir mekik göndereceğim. Yol boyunca yemek, tıbbi bakım ve vakum giysisi bizden.\n\nİmparatorluk'un düşmanlarına karşı açıkta olacağınızı inkâr etmeyeceğim, ama güvenliğinizi sağlayacağıma söz veriyorum. Yine de Knight ya da üstü unvanlı bir kraliyet askerinizi refakatçi olarak getirebilirsiniz. Onun ihtiyaçlarını ayrıca karşılamayacağız."\n\nMekik iner ve 24 saat bekler. İyi niyet hediyelerinizi de mekiğe yükleyebilirsiniz. Daveti geri çevirmek İmparatorluk'la aranızı biraz soğutabilir.</YG_Invite>
+  <YG_ShuttleArrived>İmparatorluk mekiği geliyor. Vakum giysisini {0} giysin, mekiğe binip "Fırlat" düğmesine basın. Mekik 24 saat bekleyecek.</YG_ShuttleArrived>
+  <YG_Launch>Fırlat</YG_Launch>
+  <YG_LaunchDesc>Yörünge istasyonuna git. Yüklenen eşyalar (vakum giysisi hariç) açılış hediyesi sayılır.</YG_LaunchDesc>
+  <YG_GoHome>Eve dön</YG_GoHome>
+  <YG_GoHomeDesc>Mekik yüklenenleri koloniye götürür.</YG_GoHomeDesc>
+  <YG_Travelling>İstasyona gidiliyor...</YG_Travelling>
+  <YG_NeedNoble>{0} mekiğe binmeden fırlatılamaz.</YG_NeedNoble>
+  <YG_BadPassenger>Davetli dışında yalnızca Knight ya da üstü unvanlı bir kolonist binebilir.</YG_BadPassenger>
+  <YG_NoPassenger>Mekikte kimse yok.</YG_NoPassenger>
+  <YG_LeftBehind>{0} hâlâ istasyonda. Onu da mekiğe alın.</YG_LeftBehind>
+  <YG_Gifts>Hediyeleriniz açılışa ulaştı. İyi niyet: +{0}</YG_Gifts>
+  <YG_ArrivedTitle>Açılışa hoş geldiniz</YG_ArrivedTitle>
+  <YG_Arrived>İstasyondasınız. {0} yaklaşık 5 saat sonra açılış konuşmasını yapacak.</YG_Arrived>
+  <YG_SpeechTitle>Açılış Konuşması</YG_SpeechTitle>
+  <YG_SpeechStart>{0} açılış konuşmasına başladı. Konuşma yaklaşık bir saat sürecek.</YG_SpeechStart>
+  <YG_Speech1>Hoş geldiniz!</YG_Speech1>
+  <YG_Speech2>İmparatorluk'un ışığı yörüngede de parlıyor.</YG_Speech2>
+  <YG_Speech3>Bu kapılar sadık dostlarımıza açık.</YG_Speech3>
+  <YG_Speech4>Majestelerinin şerefine!</YG_Speech4>
+  <YG_DepartureTitle>Mekikler geliyor</YG_DepartureTitle>
+  <YG_Departure>Misafirler ayrılıyor. İniş alanının ortasındaki mekik sizin için bekleyecek.</YG_Departure>
+  <YG_AttackTitle>Korsan baskını!</YG_AttackTitle>
+  <YG_Attack>Korsan mekikleri istasyona iniyor! Soylular kaçışıyor, muhafızlar karşı koyuyor. Kurtarma mekikleri birkaç saat içinde gelecek.</YG_Attack>
+  <YG_RescueTitle>Kurtarma mekikleri</YG_RescueTitle>
+  <YG_Rescue>Kurtarma mekikleri iniyor. İniş alanının ortasındaki mekik sizin.</YG_Rescue>
+  <YG_HomeTitle>Eve dönüş</YG_HomeTitle>
+  <YG_Home>Mekik koloniye dönüyor. Gitmeden önce vakum giysisini ve kaskını geri istiyor: giysileri çıkarıp (Teçhizat sekmesinden bırakıp) mekiğe yükleyin.</YG_Home>
+  <YG_VacsuitLost>Vakum giysisi geri verilmedi. Mekik onsuz ayrıldı.</YG_VacsuitLost>
+  <YG_ShuttleGone>Davet mekiği beklemekten vazgeçip ayrıldı.</YG_ShuttleGone>
+  <YG_ApologyTitle>Özür hediyesi</YG_ApologyTitle>
+  <YG_Apology>{0} yaşadığınız olay nedeniyle özür diliyor ve bunu telafi etmek üzere bir hediye gönderiyor.</YG_Apology>
+</LanguageData>
