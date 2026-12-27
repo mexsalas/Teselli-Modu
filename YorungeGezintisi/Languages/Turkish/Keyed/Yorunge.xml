@@ -18,7 +18,7 @@
   <YG_ArrivedTitle>Açılışa hoş geldiniz</YG_ArrivedTitle>
   <YG_Arrived>İstasyondasınız. {0} yaklaşık 5 saat sonra açılış konuşmasını yapacak.</YG_Arrived>
   <YG_SpeechTitle>Açılış Konuşması</YG_SpeechTitle>
-  <YG_SpeechStart>{0} açılış konuşmasına başladı. Konuşma yaklaşık bir saat sürecek.</YG_SpeechStart>
+  <YG_SpeechStart>{0} açılış konuşmasına başladı. Konuşma yaklaşık bir saat sürecek. Törenden etkilenmeleri için kolonistleriniz salonda kalmalı.</YG_SpeechStart>
   <YG_Speech1>Hoş geldiniz!</YG_Speech1>
   <YG_Speech2>İmparatorluk'un ışığı yörüngede de parlıyor.</YG_Speech2>
   <YG_Speech3>Bu kapılar sadık dostlarımıza açık.</YG_Speech3>
@@ -35,4 +35,12 @@
   <YG_ShuttleGone>Davet mekiği beklemekten vazgeçip ayrıldı.</YG_ShuttleGone>
   <YG_ApologyTitle>Özür hediyesi</YG_ApologyTitle>
   <YG_Apology>{0} yaşadığınız olay nedeniyle özür diliyor ve bunu telafi etmek üzere bir hediye gönderiyor.</YG_Apology>
+  <YG_CeremonyTitle>{0}</YG_CeremonyTitle>
+  <YG_CeremonyText>Tören kalitesi: %{0}\n\n- Temel: %{1}\n- Konuşmacının hitabeti: %{2}\n- Kalabalık: %{3}\n- Gönderdiğiniz hediyeler: %{4}\n- Kürsü: %{5}\n\nSonuç: {6}.</YG_CeremonyText>
+  <YG_Result0>kötü açılış töreni</YG_Result0>
+  <YG_Result1>sıradan açılış töreni</YG_Result1>
+  <YG_Result2>güzel açılış töreni</YG_Result2>
+  <YG_Result3>destansı açılış töreni</YG_Result3>
+  <YG_Attendees>Törene katılanlar: {0}</YG_Attendees>
+  <YG_NoAttendees>Kolonistlerinizden törene katılan olmadı.</YG_NoAttendees>
 </LanguageData>

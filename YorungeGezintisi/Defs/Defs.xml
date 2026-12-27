@@ -89,15 +89,57 @@
   </BiomeDef>
 
   <ThoughtDef>
-    <defName>YG_AttendedOpening</defName>
+    <defName>YG_CeremonyEpic</defName>
     <thoughtClass>Thought_Memory</thoughtClass>
-    <durationDays>5</durationDays>
+    <durationDays>6</durationDays>
     <stackLimit>1</stackLimit>
     <stages>
       <li>
-        <label>görkemli açılış</label>
-        <description>Yörüngedeki bir açılışta soyluların arasındaydım.</description>
-        <baseMoodEffect>5</baseMoodEffect>
+        <label>destansı açılış töreni</label>
+        <description>Oldukça coşkulu bir açılış töreniydi.</description>
+        <baseMoodEffect>6</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+
+  <ThoughtDef>
+    <defName>YG_CeremonyGood</defName>
+    <thoughtClass>Thought_Memory</thoughtClass>
+    <durationDays>6</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>güzel açılış töreni</label>
+        <description>Güzel bir açılış töreni izledim.</description>
+        <baseMoodEffect>3</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+
+  <ThoughtDef>
+    <defName>YG_CeremonyDull</defName>
+    <thoughtClass>Thought_Memory</thoughtClass>
+    <durationDays>6</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>sıradan açılış töreni</label>
+        <description>Tören fazla sıradan geldi.</description>
+        <baseMoodEffect>1</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
+
+  <ThoughtDef>
+    <defName>YG_CeremonyTerrible</defName>
+    <thoughtClass>Thought_Memory</thoughtClass>
+    <durationDays>6</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>kötü açılış töreni</label>
+        <description>Berbat bir törendi. Buna neden katıldım ki.</description>
+        <baseMoodEffect>-3</baseMoodEffect>
       </li>
     </stages>
   </ThoughtDef>

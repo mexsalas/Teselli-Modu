@@ -4,6 +4,7 @@ using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
 using Verse;
+using Verse.AI;
 using Verse.AI.Group;
 
 namespace YorungeGezintisi
@@ -28,7 +29,7 @@ namespace YorungeGezintisi
         Stage stage;
         bool populated, arrived, speechStarted, speechDone, attacked, shuttleExpired;
         int nextCheck, boardingDeadline, speechTick, speechEnd, nextLine,
-            attackTick, rescueTick, guestDeadline, vacsuitDeadline;
+            attackTick, rescueTick, guestDeadline, vacsuitDeadline, giftGoodwill;
 
         static int Now => Find.TickManager.TicksGame;
 
@@ -256,11 +257,11 @@ namespace YorungeGezintisi
             homeShip = null;
             stage = Stage.Party;
 
-            int goodwill = Mathf.Min(20, (int)(giftValue / 100f));
-            if (goodwill > 0)
+            giftGoodwill = Mathf.Min(20, (int)(giftValue / 100f));
+            if (giftGoodwill > 0)
             {
-                Util.Goodwill(empire, goodwill);
-                string msg = "YG_Gifts".Translate(goodwill);
+                Util.Goodwill(empire, giftGoodwill);
+                string msg = "YG_Gifts".Translate(giftGoodwill);
                 Messages.Message(msg, MessageTypeDefOf.PositiveEvent);
             }
             CameraJumper.TryJump(Yer.PlayerPad(map), map);
@@ -297,8 +298,8 @@ namespace YorungeGezintisi
 
             for (int i = 0; i < 8; i++)
             {
-                PawnKindDef kind = i < 5 ? PawnKindDefOf.Empire_Fighter_Trooper
-                    : i < 7 ? PawnKindDefOf.Empire_Fighter_Janissary : PawnKindDefOf.Empire_Fighter_Cataphract;
+                PawnKindDef kind = i < 5 ? PawnKindDefOf.Empire_Fighter_Janissary
+                    : i < 7 ? PawnKindDefOf.Empire_Fighter_Cataphract : PawnKindDefOf.Empire_Fighter_Trooper;
                 guards.Add(SpawnNear(Util.MakePawn(kind, empire), Yer.Hall(map), map));
             }
 
@@ -448,6 +449,7 @@ namespace YorungeGezintisi
                 string text = "YG_SpeechStart".Translate(host.LabelShort);
                 Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.NeutralEvent,
                     new TargetInfo(Yer.Lectern(map), map), empire);
+                JoinCeremony(map);
             }
             else if (speechStarted && !speechDone)
             {
@@ -461,13 +463,70 @@ namespace YorungeGezintisi
                 if (Now >= speechEnd && attackTick <= 0)
                 {
                     speechDone = true;
-                    ThoughtDef memory = DefDatabase<ThoughtDef>.GetNamedSilentFail("YG_AttendedOpening");
-                    foreach (Pawn p in travellers.Where(x => !x.Dead && x.MapHeld == map))
-                        p.needs?.mood?.thoughts.memories.TryGainMemory(memory);
+                    FinishCeremony(map);
                     BeginDeparture(map, "YG_DepartureTitle", "YG_Departure");
                 }
             }
         }
+
+        void JoinCeremony(Map map)
+        {
+            foreach (Pawn p in travellers.Where(x => x != null && x.Spawned && x.Map == map
+                && !x.Downed && !x.Drafted && x.Awake()).ToList())
+            {
+                IntVec3 cell = CellFinder.RandomClosewalkCellNear(Yer.Audience(map), map, 3);
+                p.jobs.TryTakeOrderedJob(JobMaker.MakeJob(JobDefOf.Goto, cell), JobTag.Misc);
+                p.jobs.TryTakeOrderedJob(JobMaker.MakeJob(JobDefOf.Wait, Ayar.Hour), JobTag.Misc, true);
+            }
+        }
+
+        // Oyunun torenlerindeki gibi: once kalite hesaplanir, sonuc kaliteye gore secilir
+        void FinishCeremony(Map map)
+        {
+            IntVec3 lectern = Yer.Lectern(map);
+            int crowd = guests.Count(p => p != null && p != host && p.Spawned && p.Map == map
+                && !p.Downed && p.Position.InHorDistOf(lectern, 22f));
+            int social = host?.skills?.GetSkill(SkillDefOf.Social)?.Level ?? 0;
+
+            float basic = 0.2f;
+            float speaker = 0.3f * social / 20f;
+            float audience = 0.25f * Mathf.Min(1f, crowd / 10f);
+            float gifts = 0.2f * giftGoodwill / 20f;
+            float stand = lectern.GetThingList(map).Any(t => t.def.defName == "Lectern") ? 0.05f : 0f;
+            float quality = Mathf.Clamp01(basic + speaker + audience + gifts + stand);
+
+            // 0 kotu, 1 siradan, 2 guzel, 3 destansi
+            float[] weights =
+            {
+                Mathf.Max(0.02f, 0.35f - 0.4f * quality),
+                Mathf.Max(0.05f, 0.55f - 0.45f * quality),
+                0.15f + 0.5f * quality,
+                Mathf.Max(0.02f, 0.6f * quality * quality)
+            };
+            int result = Enumerable.Range(0, 4).RandomElementByWeight(i => weights[i]);
+
+            string[] thoughts = { "YG_CeremonyTerrible", "YG_CeremonyDull", "YG_CeremonyGood", "YG_CeremonyEpic" };
+            ThoughtDef memory = DefDatabase<ThoughtDef>.GetNamedSilentFail(thoughts[result]);
+            List<Pawn> attendees = travellers.Where(p => p != null && !p.Dead && !p.Downed && p.Spawned
+                && p.Map == map && p.Awake() && p.Position.InHorDistOf(lectern, 22f)).ToList();
+            if (memory != null)
+                foreach (Pawn p in attendees) p.needs?.mood?.thoughts.memories.TryGainMemory(memory);
+
+            string outcome = ("YG_Result" + result).Translate();
+            string title = "YG_CeremonyTitle".Translate(outcome.CapitalizeFirst());
+            string text = "YG_CeremonyText".Translate(Percent(quality), Percent(basic), Percent(speaker),
+                Percent(audience), Percent(gifts), Percent(stand), outcome);
+            string names = string.Join(", ", attendees.Select(p => p.LabelShort).ToArray());
+            string who = attendees.Count > 0
+                ? (string)"YG_Attendees".Translate(names)
+                : (string)"YG_NoAttendees".Translate();
+            LetterDef letter = result >= 2 ? LetterDefOf.PositiveEvent
+                : result == 1 ? LetterDefOf.NeutralEvent : LetterDefOf.NegativeEvent;
+            Find.LetterStack.ReceiveLetter(title, text + "\n\n" + who, letter,
+                new TargetInfo(lectern, map), empire);
+        }
+
+        static int Percent(float f) => Mathf.RoundToInt(f * 100f);
 
         static Faction PirateFaction()
         {
@@ -552,7 +611,8 @@ namespace YorungeGezintisi
             List<Thing> troops = new List<Thing>();
             for (int i = 0; i < 6; i++)
             {
-                Pawn p = Util.MakePawn(PawnKindDefOf.Empire_Fighter_Janissary, empire);
+                Pawn p = Util.MakePawn(i < 4 ? PawnKindDefOf.Empire_Fighter_Janissary
+                    : PawnKindDefOf.Empire_Fighter_Cataphract, empire);
                 troops.Add(p);
                 guards.Add(p);
             }
@@ -762,6 +822,7 @@ namespace YorungeGezintisi
             Scribe_Values.Look(ref rescueTick, "rescueTick");
             Scribe_Values.Look(ref guestDeadline, "guestDeadline");
             Scribe_Values.Look(ref vacsuitDeadline, "vacsuitDeadline");
+            Scribe_Values.Look(ref giftGoodwill, "giftGoodwill");
 
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
