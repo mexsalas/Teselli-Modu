@@ -163,4 +163,53 @@
     <driverClass>YorungeGezintisi.JobDriver_FieldTend</driverClass>
     <reportString>TargetA tedavi ediliyor.</reportString>
   </JobDef>
+
+  <JobDef>
+    <defName>YG_CarryCaptive</defName>
+    <driverClass>YorungeGezintisi.JobDriver_CarryCaptive</driverClass>
+    <reportString>TargetA mekiğe götürülüyor.</reportString>
+  </JobDef>
+
+  <HediffDef>
+    <defName>YG_Restrained</defName>
+    <hediffClass>HediffWithComps</hediffClass>
+    <label>eli kolu bağlı</label>
+    <description>Korsanlar tarafından rehin alınıp bağlandı.</description>
+    <defaultLabelColor>(0.8, 0.4, 0.4)</defaultLabelColor>
+    <isBad>true</isBad>
+    <everCurableByItem>false</everCurableByItem>
+    <stages>
+      <li>
+        <capMods>
+          <li>
+            <capacity>Moving</capacity>
+            <setMax>0</setMax>
+          </li>
+        </capMods>
+      </li>
+    </stages>
+  </HediffDef>
+
+  <LetterDef>
+    <defName>YG_Ransom</defName>
+    <letterClass>YorungeGezintisi.ChoiceLetter_Ransom</letterClass>
+    <color>(204, 115, 115)</color>
+    <flashColor>(204, 115, 115)</flashColor>
+    <flashInterval>60</flashInterval>
+    <bounce>true</bounce>
+  </LetterDef>
+
+  <ThoughtDef>
+    <defName>YG_Captivity</defName>
+    <thoughtClass>Thought_Memory</thoughtClass>
+    <durationDays>10</durationDays>
+    <stackLimit>1</stackLimit>
+    <stages>
+      <li>
+        <label>korsan esareti</label>
+        <description>Korsanların elinde geçirdiğim günleri unutamıyorum.</description>
+        <baseMoodEffect>-18</baseMoodEffect>
+      </li>
+    </stages>
+  </ThoughtDef>
 </Defs>

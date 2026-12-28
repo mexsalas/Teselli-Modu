@@ -34,6 +34,11 @@ namespace YorungeGezintisi
         bool boardingOpen;
         List<Pawn> strikers = new List<Pawn>();
         List<Pawn> medics = new List<Pawn>();
+        List<Pawn> keepers = new List<Pawn>();
+        List<TransportShip> pirateShips = new List<TransportShip>();
+        Faction raiderFaction;
+        bool assaulting, hostagesTaken, captureStarted, captureDone, nobleTaken, hostTaken;
+        int rallyTick, nextHunt, captureDeadline;
 
         static int Now => Find.TickManager.TicksGame;
 
@@ -207,8 +212,8 @@ namespace YorungeGezintisi
                     Reject("YG_NoPassenger".Translate());
                     return;
                 }
-                Pawn left = travellers.FirstOrDefault(p => !p.Dead && p.Spawned
-                    && p.Map == StationMap && !pawns.Contains(p));
+                Pawn left = travellers.FirstOrDefault(p => !p.Dead && p.MapHeld == StationMap
+                    && !pawns.Contains(p));
                 if (left != null)
                 {
                     Reject("YG_LeftBehind".Translate(left.LabelShort));
@@ -435,7 +440,7 @@ namespace YorungeGezintisi
                 {
                     SendAway(stationShip);
                     Finish();
-                    quest.End(noble.Dead ? QuestEndOutcome.Fail : QuestEndOutcome.Success);
+                    quest.End(noble.Dead || nobleTaken ? QuestEndOutcome.Fail : QuestEndOutcome.Success);
                     return;
                 }
             }
@@ -450,6 +455,8 @@ namespace YorungeGezintisi
                 TickReinforcements(map);
                 TickStrikers(map);
                 TickMedics(map);
+                TickHostages(map);
+                TickCapture(map);
             }
         }
 
@@ -598,6 +605,8 @@ namespace YorungeGezintisi
             }
 
             attacked = true;
+            raiderFaction = faction;
+            rallyTick = Now + 1500;
             speechDone = true;
             stage = Stage.Attack;
             dropTick = Now + Rand.Range(Ayar.Hour * 3 / 4, Ayar.Hour * 3 / 2);
@@ -608,7 +617,7 @@ namespace YorungeGezintisi
                 if (scared != null) noble.needs?.mood?.thoughts.memories.TryGainMemory(scared);
             }
             Gather(guests, Yer.SafeRoom(map), 5f, 7f);
-            Gather(guards, Yer.Hall(map), 8f, 45f);
+            Gather(guards, Yer.Hall(map), 8f, 30f);
 
             string title = "YG_AttackTitle".Translate();
             string text = "YG_Attack".Translate();
@@ -616,27 +625,285 @@ namespace YorungeGezintisi
                 new TargetInfo(Yer.RaidPad(map, 0), map), faction);
         }
 
-        // Mekikten inen korsanlara saldiri emri verir
+        // Korsanlar inince guvertede toplanir, sonra birlikte iceri saldirir
         void TickRaiders(Map map)
         {
             pirates.RemoveAll(p => p == null || p.Dead || p.Destroyed);
-            List<Pawn> idle = pirates.Where(p => p.Spawned && p.Map == map && !p.Downed
-                && !p.IsPrisoner && p.Faction != Faction.OfPlayer && p.GetLord() == null).ToList();
-            if (idle.Count == 0) return;
-            Lord lord = pirates.Where(p => p.Spawned).Select(p => p.GetLord()).FirstOrDefault(l => l != null);
-            if (lord != null)
-                foreach (Pawn p in idle) lord.AddPawn(p);
+            if (captureStarted) return;
+            if (!assaulting && Now >= rallyTick)
+            {
+                assaulting = true;
+                foreach (Pawn p in pirates.Where(x => x.Spawned).ToList()) LeaveLord(p);
+            }
+
+            List<Pawn> idle = pirates.Where(p => Active(p, map) && !p.IsPrisoner
+                && p.Faction != Faction.OfPlayer && p.GetLord() == null).ToList();
+            if (idle.Count > 0)
+            {
+                if (!assaulting) Gather(idle, Yer.Rally(map), 5f, 14f);
+                else
+                {
+                    Lord lord = map.lordManager.lords.FirstOrDefault(l => l.faction == idle[0].Faction
+                        && l.LordJob is LordJob_AssaultColony);
+                    if (lord != null)
+                        foreach (Pawn p in idle) lord.AddPawn(p);
+                    else
+                        LordMaker.MakeNewLord(idle[0].Faction, new LordJob_AssaultColony(idle[0].Faction,
+                            canKidnap: false, canTimeoutOrFlee: false, sappers: false, useAvoidGridSmart: false,
+                            canSteal: false), map, idle);
+                }
+            }
+
+            if (!assaulting || Now < nextHunt) return;
+            nextHunt = Now + 300;
+            List<Pawn> soldiers = Fighters().Concat(travellers.Where(t => t?.equipment?.Primary != null))
+                .Where(p => Active(p, map)).ToList();
+            if (soldiers.Count == 0) return;
+            // Dortte ucu askerlere yuklenir, kalani oyunun normal saldiri davranisini surdurur
+            foreach (Pawn raider in pirates.Where(p => p.thingIDNumber % 4 != 0 && Active(p, map)
+                && !p.InMentalState && !keepers.Contains(p)).ToList())
+            {
+                Pawn current = raider.CurJob?.targetA.Thing as Pawn;
+                if (current != null && (soldiers.Contains(current)
+                    || Active(current, map) && current.Position.InHorDistOf(raider.Position, 6f))) continue;
+                Charge(raider, soldiers, map);
+            }
+        }
+
+        static void Charge(Pawn attacker, List<Pawn> targets, Map map)
+        {
+            Pawn target = targets.OrderBy(x => x.Position.DistanceToSquared(attacker.Position)).First();
+            Verb verb = attacker.TryGetAttackVerb(target);
+            Job job;
+            if (verb == null || verb.IsMeleeAttack)
+                job = JobMaker.MakeJob(JobDefOf.AttackMelee, target);
+            else if (attacker.Position.InHorDistOf(target.Position, verb.verbProps.range)
+                && GenSight.LineOfSight(attacker.Position, target.Position, map, true))
+                job = JobMaker.MakeJob(JobDefOf.AttackStatic, target);
             else
-                LordMaker.MakeNewLord(idle[0].Faction, new LordJob_AssaultColony(idle[0].Faction,
-                    canKidnap: false, canTimeoutOrFlee: false, sappers: false, useAvoidGridSmart: false,
-                    canSteal: false), map, idle);
+                job = JobMaker.MakeJob(JobDefOf.Goto,
+                    CellFinder.RandomClosewalkCellNear(target.Position, map, 5));
+            job.expiryInterval = 400;
+            job.canBashDoors = true;
+            attacker.jobs.StartJob(job, JobCondition.InterruptForced);
+        }
+
+        // ---- Rehine ve kacirma ----
+
+        IEnumerable<Pawn> Fighters() => guards.Concat(strikers).Concat(medics);
+
+        // Havada/mekikte gelmekte olanlar da sayilir
+        bool Defended(Map map) => Fighters().Any(p => p != null && !p.Dead && !p.Downed && p.MapHeld == map);
+
+        static HediffDef Bonds => DefDatabase<HediffDef>.GetNamed("YG_Restrained");
+
+        static void Restrain(Pawn p)
+        {
+            if (p.Dead || p.health.hediffSet.HasHediff(Bonds)) return;
+            LeaveLord(p);
+            p.health.AddHediff(Bonds);
+        }
+
+        static void Unrestrain(Pawn p)
+        {
+            if (p == null || p.Dead) return;
+            Hediff h = p.health.hediffSet.GetFirstHediffOfDef(Bonds);
+            if (h != null) p.health.RemoveHediff(h);
+        }
+
+        void FreeHostages()
+        {
+            foreach (Pawn p in guests.Concat(travellers).ToList()) Unrestrain(p);
+            hostagesTaken = false;
+        }
+
+        // Askerler tukenince birkac korsan soylularin saklandigi yere girip rehin alir
+        void TickHostages(Map map)
+        {
+            if (captureStarted) return;
+            List<Pawn> raiders = pirates.Where(p => Active(p, map)).ToList();
+            if (raiders.Count == 0)
+            {
+                if (hostagesTaken) FreeHostages();
+                return;
+            }
+            if (!assaulting || Defended(map)) return;
+
+            keepers.RemoveAll(k => !Active(k, map));
+            if (keepers.Count == 0)
+            {
+                keepers = raiders.OrderBy(p => p.Position.DistanceToSquared(Yer.SafeRoom(map))).Take(4).ToList();
+                Gather(keepers, Yer.SafeRoom(map), 4f, 9f);
+            }
+            foreach (Pawn p in guests.Where(g => Active(g, map) && g.Faction != Faction.OfPlayer).ToList())
+            {
+                if (!keepers.Any(k => k.Position.InHorDistOf(p.Position, 9f))) continue;
+                Restrain(p);
+                if (hostagesTaken) continue;
+                hostagesTaken = true;
+                string title = "YG_HostageTitle".Translate();
+                string text = "YG_HostageText".Translate();
+                Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.ThreatBig,
+                    new TargetInfo(p.Position, map), raiderFaction);
+            }
+        }
+
+        // Iki destek dalgasi da yenilirse korsan mekikleri gelir
+        void StartCapture(Map map)
+        {
+            captureStarted = true;
+            captureDeadline = Now + 2 * Ayar.Hour;
+            boardingOpen = false;
+            guestDeadline = -1;
+            foreach (TransportShip ship in guestShips)
+            {
+                SendAway(ship);
+                if (!assignedShips.Contains(ship)) assignedShips.Add(ship);
+            }
+            Gather(pirates.Where(p => Active(p, map)).ToList(), Yer.Hall(map), 12f, 60f);
+
+            for (int i = 0; i < 2; i++)
+            {
+                TransportShip ship = MakeShip(raiderFaction, null);
+                Arrive(ship, map, Yer.RaidPad(map, i));
+                ShipJob_WaitTime wait = (ShipJob_WaitTime)ShipJobMaker.MakeShipJob(ShipJobDefOf.WaitTime);
+                wait.duration = 6 * Ayar.Hour;
+                wait.showGizmos = false;
+                ship.AddJob(wait);
+                ship.AddJob(ShipJobDefOf.FlyAway);
+                ship.Start();
+                pirateShips.Add(ship);
+            }
+            string title = "YG_CaptureTitle".Translate();
+            string text = "YG_CaptureText".Translate();
+            Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.ThreatBig,
+                new TargetInfo(Yer.RaidPad(map, 0), map), raiderFaction);
+        }
+
+        void TickCapture(Map map)
+        {
+            if (captureDone || stage != Stage.Leaving) return;
+            if (!captureStarted)
+            {
+                if (dropTick < 0 && Now > rescueTick + 1500 && !Defended(map)
+                    && pirates.Any(p => Active(p, map))) StartCapture(map);
+                return;
+            }
+
+            List<Pawn> raiders = pirates.Where(p => Active(p, map) && !p.InMentalState).ToList();
+            List<TransportShip> landed = pirateShips.Where(x => x != null && !x.Disposed
+                && x.ShipExistsAndIsSpawned && x.shipThing.Spawned).ToList();
+            if (raiders.Count == 0)
+            {
+                AbortCapture(map, landed);
+                return;
+            }
+            if (landed.Count == 0) return;
+
+            List<Pawn> targets = guests.Where(p => p != null && !p.Dead && p.Spawned && p.Map == map
+                && p.Faction != Faction.OfPlayer).ToList();
+            bool nobleHere = noble != null && !noble.Dead && noble.Spawned && noble.Map == map;
+            // Savunmasiz: yere dusmus ya da silahsiz
+            if (nobleHere && (noble.Downed || noble.equipment?.Primary == null)) targets.Add(noble);
+
+            JobDef carry = DefDatabase<JobDef>.GetNamed("YG_CarryCaptive");
+            List<Pawn> busy = raiders.Where(p => p.CurJobDef == carry).ToList();
+            List<Pawn> claimed = busy.Select(p => p.CurJob.targetA.Thing as Pawn).ToList();
+            foreach (Pawn raider in raiders.Except(busy).ToList())
+            {
+                Pawn target = targets.Where(t => !claimed.Contains(t)
+                        && raider.CanReach(t, PathEndMode.ClosestTouch, Danger.Deadly, true))
+                    .OrderBy(t => t.Position.DistanceToSquared(raider.Position)).FirstOrDefault();
+                if (target == null) continue;
+                claimed.Add(target);
+                Restrain(target);
+                Thing shuttle = landed.OrderBy(x => x.shipThing.Position.DistanceToSquared(target.Position))
+                    .First().shipThing;
+                Job job = JobMaker.MakeJob(carry, target, shuttle);
+                job.count = 1;
+                job.canBashDoors = true;
+                raider.jobs.StartJob(job, JobCondition.InterruptForced);
+            }
+
+            bool waiting = targets.Count > 0 || nobleHere
+                || pirates.Any(p => p.carryTracker?.CarriedThing is Pawn);
+            if (!waiting || Now > captureDeadline) FinishCapture(map);
+        }
+
+        // Korsanlar temizlenirse mekikteki esirler kurtulur
+        void AbortCapture(Map map, List<TransportShip> landed)
+        {
+            captureDone = true;
+            foreach (TransportShip ship in landed)
+            {
+                ThingOwner inner = ship.TransporterComp.innerContainer;
+                foreach (Thing t in inner.ToList())
+                {
+                    Thing dropped;
+                    inner.TryDrop(t, ship.shipThing.Position, map, ThingPlaceMode.Near, out dropped);
+                }
+                ship.ForceJob(ShipJobDefOf.FlyAway);
+            }
+            FreeHostages();
+            boardingOpen = true;
+        }
+
+        void FinishCapture(Map map)
+        {
+            captureDone = true;
+            Pawn kidnapper = pirates.FirstOrDefault(p => !p.Dead);
+            foreach (Pawn p in pirates.Where(x => x.Spawned && x.carryTracker?.CarriedThing is Pawn).ToList())
+            {
+                Thing dropped;
+                p.carryTracker.TryDropCarriedThing(p.Position, ThingPlaceMode.Near, out dropped);
+            }
+            List<Pawn> taken = new List<Pawn>();
+            foreach (TransportShip ship in pirateShips)
+            {
+                if (ship == null || ship.Disposed || !ship.ShipExistsAndIsSpawned) continue;
+                ThingOwner inner = ship.TransporterComp.innerContainer;
+                foreach (Pawn p in inner.OfType<Pawn>().ToList())
+                {
+                    inner.Remove(p);
+                    taken.Add(p);
+                }
+                ship.ForceJob(ShipJobDefOf.FlyAway);
+            }
+            foreach (Pawn p in pirates.Where(x => Active(x, map)).ToList())
+            {
+                LeaveLord(p);
+                p.DeSpawn();
+                Find.WorldPawns.PassToWorld(p);
+            }
+            FreeHostages();
+            hostTaken = host != null && taken.Contains(host);
+            foreach (Pawn p in taken)
+            {
+                Unrestrain(p);
+                if (p != noble) Find.WorldPawns.PassToWorld(p);
+            }
+            boardingOpen = true;
+
+            if (!taken.Contains(noble))
+            {
+                string title = "YG_RaidedTitle".Translate();
+                string text = "YG_Raided".Translate();
+                Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.NegativeEvent,
+                    new TargetInfo(Yer.PlayerPad(map), map), raiderFaction);
+                return;
+            }
+            nobleTaken = true;
+            travellers.Remove(noble);
+            Util.CareFor(noble);
+            raiderFaction.kidnapped.Kidnap(noble, kidnapper);
+            ChoiceLetter_Ransom.Send(noble, raiderFaction);
         }
 
         void TickReinforcements(Map map)
         {
             List<Pawn> idle = guards.Where(p => p != null && p.Spawned && p.Map == map && !p.Dead
                 && !p.Downed && p.GetLord() == null).ToList();
-            if (idle.Count > 0) Gather(idle, Yer.Hall(map), 8f, 45f);
+            if (idle.Count > 0) Gather(idle, Yer.Hall(map), 8f, 30f);
         }
 
         void TickAttack(Map map)
@@ -695,19 +962,7 @@ namespace YorungeGezintisi
             {
                 Pawn current = soldier.CurJob?.targetA.Thing as Pawn;
                 if (current != null && targets.Contains(current)) continue;
-                Pawn target = targets.OrderBy(x => x.Position.DistanceToSquared(soldier.Position)).First();
-                Verb verb = soldier.TryGetAttackVerb(target);
-                Job job;
-                if (verb == null || verb.IsMeleeAttack)
-                    job = JobMaker.MakeJob(JobDefOf.AttackMelee, target);
-                else if (soldier.Position.InHorDistOf(target.Position, verb.verbProps.range)
-                    && GenSight.LineOfSight(soldier.Position, target.Position, map, true))
-                    job = JobMaker.MakeJob(JobDefOf.AttackStatic, target);
-                else
-                    job = JobMaker.MakeJob(JobDefOf.Goto,
-                        CellFinder.RandomClosewalkCellNear(target.Position, map, 5));
-                job.expiryInterval = 400;
-                soldier.jobs.StartJob(job, JobCondition.InterruptForced);
+                Charge(soldier, targets, map);
             }
         }
 
@@ -768,6 +1023,7 @@ namespace YorungeGezintisi
         void OpenBoarding()
         {
             boardingOpen = true;
+            FreeHostages();
             foreach (TransportShip ship in guestShips)
             {
                 if (ship == null || !ship.ShipExistsAndIsSpawned) continue;
@@ -842,8 +1098,11 @@ namespace YorungeGezintisi
 
         void TickLeaving(Map map)
         {
-            if (!boardingOpen && (Now >= boardTick || Now >= boardEarliest && !Patients(map).Any()))
-                OpenBoarding();
+            bool clear = !attacked || !pirates.Any(p => Active(p, map));
+            bool ready = clear
+                ? Now >= boardTick || Now >= boardEarliest && !Patients(map).Any()
+                : Now >= boardTick + 2 * Ayar.Hour && Defended(map);
+            if (!boardingOpen && !(captureStarted && !captureDone) && ready) OpenBoarding();
 
             if (boardingOpen) foreach (TransportShip ship in guestShips)
             {
@@ -908,7 +1167,7 @@ namespace YorungeGezintisi
         // Odul ve istasyonu kapatma
         void Finish()
         {
-            if (noble != null && !noble.Dead)
+            if (noble != null && !noble.Dead && !nobleTaken)
             {
                 Util.Goodwill(empire, Ayar.SuccessGoodwill);
                 noble.royalty?.GainFavor(empire, 4);
@@ -941,12 +1200,13 @@ namespace YorungeGezintisi
             }
             SendAway(homeShip);
             homeShip = null;
-            quest.End(noble != null && !noble.Dead ? QuestEndOutcome.Success : QuestEndOutcome.Fail);
+            quest.End(noble != null && !noble.Dead && !nobleTaken ? QuestEndOutcome.Success : QuestEndOutcome.Fail);
         }
 
         public override void Cleanup()
         {
             base.Cleanup();
+            foreach (Pawn p in travellers.ToList()) Unrestrain(p);
 
             // Davet reddedildi ya da suresi doldu
             if (!quest.EverAccepted)
@@ -962,7 +1222,7 @@ namespace YorungeGezintisi
                 station.removable = true;
                 if (!station.HasMap) station.Destroy();
             }
-            if (attacked && host != null && !host.Dead && !empire.HostileTo(Faction.OfPlayer)
+            if (attacked && !hostTaken && host != null && !host.Dead && !empire.HostileTo(Faction.OfPlayer)
                 && Rand.Chance(Ayar.ApologyChance))
                 Current.Game.GetComponent<ApologyComponent>().Schedule(host.Name.ToStringShort);
         }
@@ -1005,6 +1265,17 @@ namespace YorungeGezintisi
             Scribe_Values.Look(ref boardingOpen, "boardingOpen");
             Scribe_Collections.Look(ref strikers, "strikers", LookMode.Reference);
             Scribe_Collections.Look(ref medics, "medics", LookMode.Reference);
+            Scribe_Collections.Look(ref keepers, "keepers", LookMode.Reference);
+            Scribe_Collections.Look(ref pirateShips, "pirateShips", LookMode.Reference);
+            Scribe_References.Look(ref raiderFaction, "raiderFaction");
+            Scribe_Values.Look(ref assaulting, "assaulting");
+            Scribe_Values.Look(ref hostagesTaken, "hostagesTaken");
+            Scribe_Values.Look(ref captureStarted, "captureStarted");
+            Scribe_Values.Look(ref captureDone, "captureDone");
+            Scribe_Values.Look(ref nobleTaken, "nobleTaken");
+            Scribe_Values.Look(ref hostTaken, "hostTaken");
+            Scribe_Values.Look(ref rallyTick, "rallyTick");
+            Scribe_Values.Look(ref captureDeadline, "captureDeadline");
 
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
@@ -1016,6 +1287,8 @@ namespace YorungeGezintisi
                 if (pirates == null) pirates = new List<Pawn>();
                 if (strikers == null) strikers = new List<Pawn>();
                 if (medics == null) medics = new List<Pawn>();
+                if (keepers == null) keepers = new List<Pawn>();
+                if (pirateShips == null) pirateShips = new List<TransportShip>();
             }
         }
     }
@@ -1044,6 +1317,110 @@ namespace YorungeGezintisi
                 TendUtility.DoTend(pawn, Patient,
                     ThingMaker.MakeThing(ThingDefOf.MedicineUltratech) as Medicine);
             });
+        }
+    }
+
+    // Korsan, esir soyluyu mekigine tasir
+    public class JobDriver_CarryCaptive : JobDriver
+    {
+        public override bool TryMakePreToilReservations(bool errorOnFailed) => true;
+
+        protected override IEnumerable<Toil> MakeNewToils()
+        {
+            this.FailOnDestroyedOrNull(TargetIndex.A);
+            this.FailOnDestroyedOrNull(TargetIndex.B);
+            yield return Toils_Goto.GotoThing(TargetIndex.A, PathEndMode.ClosestTouch);
+            yield return Toils_Haul.StartCarryThing(TargetIndex.A);
+            yield return Toils_Goto.GotoThing(TargetIndex.B, PathEndMode.Touch);
+            yield return Toils_General.Do(() =>
+            {
+                ThingOwner into = job.targetB.Thing.TryGetComp<CompTransporter>()?.innerContainer;
+                if (into != null && pawn.carryTracker.CarriedThing != null)
+                    pawn.carryTracker.innerContainer.TryTransferToContainer(pawn.carryTracker.CarriedThing, into);
+            });
+        }
+    }
+
+    // Fidye mektubu: odenirse soylu tasima kapsuluyle eve birakilir
+    public class ChoiceLetter_Ransom : ChoiceLetter
+    {
+        public Pawn captive;
+        public Faction captors;
+        public int fee;
+
+        public static void Send(Pawn captive, Faction captors)
+        {
+            int fee = Mathf.Clamp(Mathf.RoundToInt(captive.MarketValue * 1.5f / 50f) * 50, 2500, 5000);
+            ChoiceLetter_Ransom letter = (ChoiceLetter_Ransom)LetterMaker.MakeLetter(
+                "YG_RansomTitle".Translate(), "YG_RansomText".Translate(captive.LabelShort, captors.Name, fee),
+                DefDatabase<LetterDef>.GetNamed("YG_Ransom"), captors);
+            letter.captive = captive;
+            letter.captors = captors;
+            letter.fee = fee;
+            letter.StartTimeout(10 * Ayar.Day);
+            Find.LetterStack.ReceiveLetter(letter);
+        }
+
+        bool StillHeld => captive != null && !captive.Dead && captors != null
+            && captors.kidnapped.KidnappedPawnsListForReading.Contains(captive);
+
+        static IEnumerable<Thing> Silver(Map map) => map.listerThings.ThingsOfDef(ThingDefOf.Silver)
+            .Where(t => !t.IsForbidden(Faction.OfPlayer) && !t.Position.Fogged(map));
+
+        public override IEnumerable<DiaOption> Choices
+        {
+            get
+            {
+                if (ArchivedOnly)
+                {
+                    yield return Option_Close;
+                    yield break;
+                }
+                Map map = Find.AnyPlayerHomeMap;
+                DiaOption pay = new DiaOption("YG_RansomPay".Translate(fee));
+                pay.action = () => Pay(map);
+                pay.resolveTree = true;
+                if (!StillHeld || map == null) pay.Disable("YG_RansomGone".Translate());
+                else if (Silver(map).Sum(t => t.stackCount) < fee) pay.Disable("YG_RansomPoor".Translate());
+                yield return pay;
+
+                DiaOption refuse = new DiaOption("YG_RansomRefuse".Translate());
+                refuse.action = () => Find.LetterStack.RemoveLetter(this);
+                refuse.resolveTree = true;
+                yield return refuse;
+                yield return Option_Postpone;
+            }
+        }
+
+        void Pay(Map map)
+        {
+            int left = fee;
+            foreach (Thing stack in Silver(map).ToList())
+            {
+                int take = Mathf.Min(left, stack.stackCount);
+                stack.SplitOff(take).Destroy();
+                left -= take;
+                if (left <= 0) break;
+            }
+            captors.kidnapped.RemoveKidnappedPawn(captive);
+            if (Find.WorldPawns.Contains(captive)) Find.WorldPawns.RemovePawn(captive);
+            IntVec3 spot = DropCellFinder.TradeDropSpot(map);
+            DropPodUtility.DropThingsNear(spot, map, new List<Thing> { captive }, canRoofPunch: false);
+            ThoughtDef memory = DefDatabase<ThoughtDef>.GetNamedSilentFail("YG_Captivity");
+            if (memory != null) captive.needs?.mood?.thoughts.memories.TryGainMemory(memory);
+            if (captive.needs?.mood != null) captive.needs.mood.CurLevel = 0.15f;
+            Find.LetterStack.RemoveLetter(this);
+            string title = "YG_ReturnedTitle".Translate();
+            string text = "YG_Returned".Translate(captive.LabelShort);
+            Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.NeutralEvent, new TargetInfo(spot, map));
+        }
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_References.Look(ref captive, "ygCaptive", true);
+            Scribe_References.Look(ref captors, "ygCaptors");
+            Scribe_Values.Look(ref fee, "ygFee");
         }
     }
 }

@@ -26,7 +26,7 @@
   <YG_DepartureTitle>Mekikler geliyor</YG_DepartureTitle>
   <YG_Departure>Misafirler ayrılıyor. İniş alanının ortasındaki mekik sizin için bekleyecek.</YG_Departure>
   <YG_AttackTitle>Korsan baskını!</YG_AttackTitle>
-  <YG_Attack>Korsan mekikleri istasyona iniyor! Soylular kaçışıyor, muhafızlar karşı koyuyor. Destek kapsülleri yaklaşık bir saat içinde, kurtarma mekikleri daha sonra gelecek.</YG_Attack>
+  <YG_Attack>Korsan mekikleri istasyona iniyor! Korsanlar güvertede toplanıp içeri saldıracak. Soylular kaçışıyor, muhafızlar karşı koyuyor. Destek kapsülleri yaklaşık bir saat içinde, kurtarma mekikleri daha sonra gelecek.</YG_Attack>
   <YG_DropTitle>Destek kapsülleri</YG_DropTitle>
   <YG_Drop>İmparatorluk askerleri drop pod ile iniyor ve doğrudan korsanlara saldırıyor.</YG_Drop>
   <YG_RescueTitle>Kurtarma mekikleri</YG_RescueTitle>
@@ -45,4 +45,18 @@
   <YG_Result3>destansı açılış töreni</YG_Result3>
   <YG_Attendees>Törene katılanlar: {0}</YG_Attendees>
   <YG_NoAttendees>Kolonistlerinizden törene katılan olmadı.</YG_NoAttendees>
+  <YG_HostageTitle>Rehine krizi</YG_HostageTitle>
+  <YG_HostageText>Muhafızlar düştü. Korsanlar soyluların saklandığı yere girip onları rehin alıyor.</YG_HostageText>
+  <YG_CaptureTitle>Korsan mekikleri</YG_CaptureTitle>
+  <YG_CaptureText>Destek ekipleri yenildi. Korsan mekikleri soyluları götürmek için iniyor. Davetli kolonistiniz yere düşer ya da silahsız kalırsa onu da alacaklar.</YG_CaptureText>
+  <YG_RaidedTitle>Korsanlar ayrıldı</YG_RaidedTitle>
+  <YG_Raided>Korsanlar soyluları alıp gitti. İniş alanındaki İmparatorluk mekiğiyle eve dönebilirsiniz.</YG_Raided>
+  <YG_RansomTitle>Fidye talebi</YG_RansomTitle>
+  <YG_RansomText>{0}, {1} korsanlarının elinde. Onu geri vermek için {2} gümüş istiyorlar. Gümüş haritanızda (yasaklı olmadan) bulunmalı. 10 gününüz var.</YG_RansomText>
+  <YG_RansomPay>Fidyeyi öde ({0} gümüş)</YG_RansomPay>
+  <YG_RansomRefuse>Reddet</YG_RansomRefuse>
+  <YG_RansomPoor>Yeterli gümüş yok</YG_RansomPoor>
+  <YG_RansomGone>Artık korsanların elinde değil</YG_RansomGone>
+  <YG_ReturnedTitle>Esaretten dönüş</YG_ReturnedTitle>
+  <YG_Returned>Fidye ödendi. {0} bir taşıma kapsülüyle koloniye bırakıldı; morali çok bozuk.</YG_Returned>
 </LanguageData>

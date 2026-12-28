@@ -46,6 +46,7 @@ namespace YorungeGezintisi
             return At(m, x[i], z[i]);
         }
         public static IntVec3 RescuePad(Map m, int i) => At(m, i == 0 ? -25 : 25, -50);
+        public static IntVec3 Rally(Map m) => At(m, 0, -45);
         public static IntVec3 Hall(Map m) => At(m, 0, 0);
         public static IntVec3 East(Map m) => At(m, 36, 0);
         public static IntVec3 West(Map m) => At(m, -36, 0);
