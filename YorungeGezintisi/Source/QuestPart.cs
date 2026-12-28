@@ -1143,6 +1143,9 @@ namespace YorungeGezintisi
 
         // ---- Donus ----
 
+        // Soylu olduyse ya da kacirildiysa geri verilecek giysi yok
+        bool SuitGone => noble == null || noble.Dead || nobleTaken;
+
         void GoHome(List<Thing> cargo)
         {
             Map home = HomeMap;
@@ -1158,9 +1161,12 @@ namespace YorungeGezintisi
             vacsuitDeadline = Now + 2 * Ayar.Day;
             Finish();
 
-            string title = "YG_HomeTitle".Translate();
-            string text = "YG_Home".Translate();
-            Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.PositiveEvent, noble, empire);
+            if (!SuitGone)
+            {
+                string title = "YG_HomeTitle".Translate();
+                string text = "YG_Home".Translate();
+                Find.LetterStack.ReceiveLetter(title, text, LetterDefOf.PositiveEvent, noble, empire);
+            }
             CameraJumper.TryJump(home.Center, home);
         }
 
@@ -1189,10 +1195,10 @@ namespace YorungeGezintisi
             bool loaded = inner.Any(t => t.def == ThingDefOf.Apparel_Vacsuit)
                 && inner.Any(t => t.def == ThingDefOf.Apparel_VacsuitHelmet)
                 && !inner.Any(t => t is Pawn);
-            bool late = Now > vacsuitDeadline && !inner.Any(t => t is Pawn);
+            bool late = (SuitGone || Now > vacsuitDeadline) && !inner.Any(t => t is Pawn);
             if (!loaded && !late) return;
 
-            if (!loaded)
+            if (!loaded && !SuitGone)
             {
                 Util.Goodwill(empire, -5);
                 string msg = "YG_VacsuitLost".Translate();
