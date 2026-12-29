@@ -1,0 +1,19 @@
+name: dev-dump
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['dev/**', '.github/workflows/dev.yml']
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - run: |
+          cd dev
+          dotnet restore ref.csproj --packages pkgs >/dev/null
+          dotnet tool install ilspycmd --version 9.1.0.7988 --tool-path tool
+          DLL=$(find "$PWD/pkgs/krafs.rimworld.ref" -name Assembly-CSharp.dll | head -1)
+          while read t f; do echo "=== $t"; tool/ilspycmd -r "$(dirname "$DLL")" -t "$t" "$DLL" | grep -v -e '^using ' -e 'throw null;' -e '^\s*[{}]\s*$' -e '^\s*\[' | grep -E "$f" | head -40 ; done < types.txt
